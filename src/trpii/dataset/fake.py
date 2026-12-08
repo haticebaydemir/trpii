@@ -211,11 +211,35 @@ def surnames(split: str) -> list[str]:
     return [n for n in SURNAMES if _in_split(n, split)]
 
 
-def person(rng: random.Random, split: str = "train") -> str:
+def person_parts(rng: random.Random, split: str = "train") -> tuple[str, str]:
+    """(first name(s), surname)."""
     first = rng.choice(first_names(split))
     if rng.random() < 0.08:
         first = f"{first} {rng.choice(first_names(split))}"
-    return f"{first} {rng.choice(surnames(split))}"
+    return first, rng.choice(surnames(split))
+
+
+def person(rng: random.Random, split: str = "train") -> str:
+    first, last = person_parts(rng, split)
+    return f"{first} {last}"
+
+
+ORG_ROOTS = ["Akdeniz", "Yıldız", "Anadolu", "Toros", "Ege", "Marmara", "Kuzey", "Doruk",
+             "Mavi", "Atlas", "Bereket", "Güven", "Pusula", "Zirve", "Çınar"]  # fmt: skip
+ORG_SECTORS = ["Lojistik", "Yazılım", "Gıda", "İnşaat", "Tekstil", "Enerji", "Sigorta",
+               "Sağlık Hizmetleri", "Turizm", "Danışmanlık", "Otomotiv", "Eğitim Kurumları"]  # fmt: skip
+ORG_SUFFIX = ["A.Ş.", "Ltd. Şti.", "", "Holding", "Grup"]
+PUBLIC_ORGS = ["Akdeniz Üniversitesi Hastanesi", "Kepez Belediyesi", "SGK", "Vergi Dairesi",
+               "Ziraat Bankası", "Garanti BBVA", "Akbank", "İş Bankası", "Yapı Kredi",
+               "Türk Telekom", "Turkcell", "Vodafone", "PTT", "Yurtiçi Kargo", "Aras Kargo"]  # fmt: skip
+
+
+def organization(rng: random.Random) -> str:
+    if rng.random() < 0.35:
+        return rng.choice(PUBLIC_ORGS)
+    name = f"{rng.choice(ORG_ROOTS)} {rng.choice(ORG_SECTORS)}"
+    suffix = rng.choice(ORG_SUFFIX)
+    return f"{name} {suffix}".strip()
 
 
 def email(rng: random.Random, name: str | None = None) -> str:

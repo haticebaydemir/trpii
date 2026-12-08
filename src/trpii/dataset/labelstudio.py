@@ -99,3 +99,31 @@ def main(argv: list[str] | None = None) -> int:
 
 if __name__ == "__main__":
     sys.exit(main())
+
+
+def to_tasks(records: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """trpii records -> Label Studio tasks with pre-annotations (code-point offsets)."""
+    tasks = []
+    for rec in records:
+        result = [
+            {
+                "from_name": "label",
+                "to_name": "text",
+                "type": "labels",
+                "value": {
+                    "start": s["start"],
+                    "end": s["end"],
+                    "text": rec["text"][s["start"] : s["end"]],
+                    "labels": [s["label"]],
+                },
+            }
+            for s in rec["spans"]
+        ]
+        meta = {k: v for k, v in rec.get("meta", {}).items() if not isinstance(v, (dict, list))}
+        tasks.append(
+            {
+                "data": {"id": rec["id"], "text": rec["text"], **meta},
+                "predictions": [{"model_version": meta.get("source", "gen"), "result": result}],
+            }
+        )
+    return tasks
