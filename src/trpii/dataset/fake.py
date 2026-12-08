@@ -1,0 +1,283 @@
+"""Fake-but-valid Turkish PII values for synthetic data generation.
+
+Every generator takes a `random.Random` so output is reproducible from a seed.
+Values pass their real checksums, so rule-based detectors cannot tell them from
+real ones. They are NOT guaranteed to be unassigned in the real world (Türkiye
+has no reserved fictional ranges for IDs or phone numbers); never publish them
+outside the benchmark context, and never treat a generated value as real.
+"""
+
+from __future__ import annotations
+
+import hashlib
+import random
+from dataclasses import dataclass
+
+from trpii.detect.rules.checksums import iban_check_digits
+
+# --------------------------------------------------------------------------- IDs
+
+
+def tckn(rng: random.Random) -> str:
+    d = [rng.randint(1, 9)] + [rng.randint(0, 9) for _ in range(8)]
+    odd = d[0] + d[2] + d[4] + d[6] + d[8]
+    even = d[1] + d[3] + d[5] + d[7]
+    d.append((odd * 7 - even) % 10)
+    d.append(sum(d) % 10)
+    return "".join(map(str, d))
+
+
+def tckn_invalid(rng: random.Random) -> str:
+    """11 digits that look like a TCKN but fail the checksum."""
+    v = tckn(rng)
+    return v[:10] + str((int(v[10]) + rng.randint(1, 9)) % 10)
+
+
+def vkn(rng: random.Random) -> str:
+    d = [rng.randint(0, 9) for _ in range(9)]
+    total = 0
+    for i in range(9):
+        tmp = (d[i] + 9 - i) % 10
+        tmp2 = (tmp * 2 ** (9 - i)) % 9
+        if tmp != 0 and tmp2 == 0:
+            tmp2 = 9
+        total += tmp2
+    d.append((10 - total % 10) % 10)
+    return "".join(map(str, d))
+
+
+BANK_CODES = {
+    "00010": "Ziraat Bankası",
+    "00012": "Halkbank",
+    "00015": "VakıfBank",
+    "00046": "Akbank",
+    "00062": "Garanti BBVA",
+    "00064": "İş Bankası",
+    "00067": "Yapı Kredi",
+    "00111": "QNB",
+    "00134": "DenizBank",
+}
+
+
+def iban(rng: random.Random, spaced: bool | None = None) -> str:
+    bank = rng.choice(sorted(BANK_CODES))
+    bban = bank + "0" + "".join(str(rng.randint(0, 9)) for _ in range(16))
+    raw = "TR" + iban_check_digits("TR", bban) + bban
+    if spaced is None:
+        spaced = rng.random() < 0.6
+    return " ".join(raw[i : i + 4] for i in range(0, 26, 4)) if spaced else raw
+
+
+def card(rng: random.Random) -> str:
+    prefix = rng.choice(["4", "51", "52", "53", "54", "55", "9792"])
+    body = [int(c) for c in prefix] + [rng.randint(0, 9) for _ in range(15 - len(prefix))]
+    total = 0
+    for i, dgt in enumerate(reversed(body)):
+        x = dgt * 2 if i % 2 == 0 else dgt
+        total += x - 9 if x > 9 else x
+    body.append((10 - total % 10) % 10)
+    s = "".join(map(str, body))
+    style = rng.random()
+    if style < 0.5:
+        return " ".join(s[i : i + 4] for i in range(0, 16, 4))
+    if style < 0.7:
+        return "-".join(s[i : i + 4] for i in range(0, 16, 4))
+    return s
+
+
+# ------------------------------------------------------------------ phone, plate
+
+MOBILE_PREFIXES = ["501", "505", "506", "507", "530", "531", "532", "533", "534", "535",
+                   "536", "537", "538", "539", "541", "542", "543", "544", "545", "546",
+                   "549", "551", "552", "553", "554", "555", "559"]  # fmt: skip
+LANDLINE_PREFIXES = ["212", "216", "232", "242", "312", "322", "324", "332", "352", "362"]
+
+
+def phone(rng: random.Random, mobile: bool | None = None) -> str:
+    if mobile is None:
+        mobile = rng.random() < 0.85
+    area = rng.choice(MOBILE_PREFIXES if mobile else LANDLINE_PREFIXES)
+    n = f"{rng.randint(100, 999)}{rng.randint(0, 99):02d}{rng.randint(0, 99):02d}"
+    a, b, c = n[:3], n[3:5], n[5:]
+    fmt = rng.choice(
+        [
+            f"0{area} {a} {b} {c}",
+            f"0{area} {a} {b} {c}",
+            f"+90 {area} {a} {b} {c}",
+            f"0{area}{n}",
+            f"({area}) {a} {b} {c}",
+            f"(0{area}) {a}-{b}-{c}",
+            f"{area} {a} {b} {c}",
+            f"{area}.{a}.{b}.{c}",
+            f"0090{area}{n}",
+        ]
+    )
+    return fmt
+
+
+PLATE_LETTERS = "ABCDEFGHIJKLMNOPRSTUVYZ"  # no Ç Ğ İ Ö Ş Ü Q W X
+
+
+def plate(rng: random.Random) -> str:
+    il = rng.randint(1, 81)
+    n_letters = rng.choice([1, 2, 3])
+    letters = "".join(rng.choice(PLATE_LETTERS) for _ in range(n_letters))
+    if n_letters == 1:
+        digits = str(rng.randint(1000, 9999))
+    elif n_letters == 2:
+        digits = str(rng.randint(100, 9999))
+    else:
+        digits = str(rng.randint(10, 999))
+    sep = rng.choice([" ", " ", ""])
+    return f"{il:02d}{sep}{letters}{sep}{digits}"
+
+
+def passport(rng: random.Random) -> str:
+    return (
+        rng.choice("ABCDEFGHJKLMNPRSTUVYZ")
+        + str(rng.randint(10_000_000, 99_999_999))[: rng.choice([7, 8])]
+    )
+
+
+def ip(rng: random.Random) -> str:
+    if rng.random() < 0.85:
+        return ".".join(str(rng.randint(1, 254)) for _ in range(4))
+    return ":".join(f"{rng.randint(0, 0xFFFF):x}" for _ in range(8))
+
+
+# --------------------------------------------------------------------- dates
+
+AYLAR = ["Ocak", "Şubat", "Mart", "Nisan", "Mayıs", "Haziran",
+         "Temmuz", "Ağustos", "Eylül", "Ekim", "Kasım", "Aralık"]  # fmt: skip
+
+
+def birth_date(rng: random.Random) -> str:
+    y, m = rng.randint(1945, 2006), rng.randint(1, 12)
+    d = rng.randint(1, 28)
+    return rng.choice(
+        [
+            f"{d:02d}.{m:02d}.{y}",
+            f"{d:02d}/{m:02d}/{y}",
+            f"{y}-{m:02d}-{d:02d}",
+            f"{d} {AYLAR[m - 1]} {y}",
+            f"{d}.{m}.{y}",
+        ]
+    )
+
+
+# --------------------------------------------------------------------- names
+
+# Pools deliberately mix common, rare/old, Kurdish-, Arabic-origin and foreign names.
+FIRST_NAMES = [
+    # common
+    "Ahmet", "Mehmet", "Mustafa", "Ali", "Hüseyin", "Hasan", "İbrahim", "Emre", "Burak", "Murat",
+    "Ayşe", "Fatma", "Emine", "Zeynep", "Elif", "Merve", "Esra", "Büşra", "Hatice", "Zehra",
+    # rare / old-fashioned
+    "Gülizar", "Nazlıcan", "Hayriye", "Şükrü", "Remzi", "Cemile", "Nurhan", "Feridun", "Saadet",
+    "Ruhsar", "Tevfik", "Müzeyyen", "Hikmet", "Dürdane", "Selahattin", "Behiye", "Rıfat",
+    # Kurdish-origin
+    "Berfin", "Rojda", "Delal", "Rojhat", "Baran", "Zelal", "Şiyar", "Helin", "Rênas", "Dilan",
+    # Arabic-origin, less common in Türkiye
+    "Abdurrahman", "Ubeydullah", "Rukiye", "Hüsna", "Muhammed Emin", "Sümeyye", "Şeyma",
+    # unisex / modern
+    "Deniz", "Umut", "Ilgın", "Ege", "Arda", "Defne", "Toprak", "Ada", "Çağan", "Nehir",
+    # foreign
+    "John", "Maria", "Olga", "Ahmad", "Svetlana", "Daniel", "Yusuf Ali", "Anna",
+]  # fmt: skip
+
+SURNAMES = [
+    "Yılmaz", "Kaya", "Demir", "Şahin", "Çelik", "Yıldız", "Yıldırım", "Öztürk", "Aydın", "Özdemir",
+    "Arslan", "Doğan", "Kılıç", "Aslan", "Çetin", "Kara", "Koç", "Kurt", "Özkan", "Şimşek",
+    "Tunç", "Baydar", "Karakaş", "Eryılmaz", "Gündoğdu", "Karagöz", "Sarıkaya", "Bozkurt",
+    "Ekinci", "Akgül", "Altıntaş", "Uysal", "Erdem", "Gök", "Polat", "Korkmaz",
+    "Zengin", "Ateş", "Bulut", "Toprak", "Güneş", "Çiçek", "Umut", "Deniz",  # also common nouns
+    "Bayram", "Temel", "Keskin", "Aksoy", "Bilgin", "Durmaz", "Ocak", "Kalkan",
+    "Akbulut", "Oğuz", "Ünal", "Ertürk", "Kahraman", "Tekin", "Avcı", "Sevim",
+    "Smith", "Ivanova", "Haddad", "Müller",
+]  # fmt: skip
+
+
+def _in_split(name: str, split: str) -> bool:
+    """Deterministic ~80/20 train/test split of a name pool (by hash, not order)."""
+    h = int(hashlib.sha1(name.encode("utf-8")).hexdigest(), 16) % 10
+    return (h < 2) == (split == "test")
+
+
+def first_names(split: str) -> list[str]:
+    return [n for n in FIRST_NAMES if _in_split(n, split)]
+
+
+def surnames(split: str) -> list[str]:
+    return [n for n in SURNAMES if _in_split(n, split)]
+
+
+def person(rng: random.Random, split: str = "train") -> str:
+    first = rng.choice(first_names(split))
+    if rng.random() < 0.08:
+        first = f"{first} {rng.choice(first_names(split))}"
+    return f"{first} {rng.choice(surnames(split))}"
+
+
+def email(rng: random.Random, name: str | None = None) -> str:
+    tr = str.maketrans("çğıöşüÇĞİÖŞÜ", "cgiosuCGIOSU")
+    base = (name or person(rng)).translate(tr).lower().split()
+    local = rng.choice(
+        [
+            ".".join(base),
+            "".join(base),
+            f"{base[0]}{rng.randint(1, 99)}",
+            f"{base[0][0]}{base[-1]}",
+            f"{base[0]}_{base[-1]}{rng.randint(1970, 2005)}",
+        ]
+    )
+    domain = rng.choice(["gmail.com", "hotmail.com", "outlook.com", "yandex.com", "icloud.com"])
+    return f"{local}@{domain}"
+
+
+# --------------------------------------------------------------------- address
+
+IL_ILCE = {
+    "Antalya": ["Kepez", "Muratpaşa", "Konyaaltı", "Alanya", "Manavgat"],
+    "İstanbul": ["Kadıköy", "Üsküdar", "Beşiktaş", "Esenyurt", "Bağcılar", "Pendik"],
+    "Ankara": ["Çankaya", "Keçiören", "Yenimahalle", "Mamak", "Etimesgut"],
+    "İzmir": ["Karşıyaka", "Bornova", "Buca", "Konak", "Bayraklı"],
+    "Bursa": ["Nilüfer", "Osmangazi", "Yıldırım"],
+    "Diyarbakır": ["Kayapınar", "Bağlar", "Yenişehir"],
+    "Trabzon": ["Ortahisar", "Akçaabat"],
+    "Karaman": ["Merkez", "Ermenek"],
+    "Van": ["İpekyolu", "Tuşba"],
+    "Eskişehir": ["Odunpazarı", "Tepebaşı"],
+}
+MAHALLE_KOK = ["Çiçek", "Yeni", "Cumhuriyet", "Fatih", "Bahçelievler", "Güzeltepe", "Yıldız",
+               "Kültür", "Esentepe", "Sanayi", "Barış", "Gülbahar", "Altınova", "Çamlık",
+               "Fevzi Çakmak", "Hürriyet", "İnönü", "Zafer"]  # fmt: skip
+SOKAK_KOK = ["Lale", "Menekşe", "Gül", "Papatya", "Akasya", "Çınar", "Ihlamur", "Begonvil",
+             "Nergis", "Sedir", "Defne", "Ladin", "Atatürk", "İstiklal", "Gazi"]  # fmt: skip
+
+
+@dataclass(frozen=True)
+class Address:
+    text: str
+    il: str
+    ilce: str
+
+
+def address(rng: random.Random) -> Address:
+    il = rng.choice(sorted(IL_ILCE))
+    ilce = rng.choice(IL_ILCE[il])
+    mah = rng.choice(MAHALLE_KOK)
+    mah_s = rng.choice([f"{mah} Mah.", f"{mah} Mahallesi", f"{mah} mah."])
+    if rng.random() < 0.5:
+        street = f"{rng.randint(100, 9999)} {rng.choice(['Sk.', 'Sokak', 'sok.'])}"
+    else:
+        kok = rng.choice(SOKAK_KOK)
+        street = f"{kok} {rng.choice(['Sk.', 'Sokak', 'Cad.', 'Caddesi', 'Blv.'])}"
+    n = rng.randint(1, 150)
+    no = rng.choice([f"No:{n}", f"No: {n}", f"{n} numara", f"No:{n}/{rng.randint(1, 20)}"])
+    daire = rng.choice(["", "", f" D:{rng.randint(1, 30)}", f" Daire {rng.randint(1, 30)}",
+                        f" Kat:{rng.randint(1, 12)} D:{rng.randint(1, 30)}"])  # fmt: skip
+    posta = f" {rng.randint(1, 81):02d}{rng.randint(0, 999):03d}" if rng.random() < 0.3 else ""
+    tail = rng.choice([f"{ilce}/{il}", f"{ilce} / {il}", f"{ilce}, {il}", f"{ilce} {il}"])
+    sep = rng.choice([" ", ", "])
+    text = f"{mah_s}{sep}{street}{sep}{no}{daire}{posta} {tail}"
+    return Address(text=text, il=il, ilce=ilce)
