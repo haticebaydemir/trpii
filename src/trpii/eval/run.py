@@ -46,10 +46,18 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--gold", type=Path, required=True)
     ap.add_argument("--pred", type=Path, required=True)
     ap.add_argument("--drop", default="gecersiz", help="değerlendirmeden çıkarılacak özellikler")
+    ap.add_argument("--labels", default="", help="yalnız bu türleri değerlendir, virgülle")
     a = ap.parse_args(argv)
     drop = tuple(x for x in a.drop.split(",") if x)
-    res = evaluate(load(a.gold), load(a.pred), drop_attrs=drop)
-    print(report(res, f"{a.pred.name} — {a.gold.name} (çıkarılan: {', '.join(drop) or '-'})"))
+    gold, pred = load(a.gold), load(a.pred)
+    title = f"{a.pred.name} — {a.gold.name} (çıkarılan: {', '.join(drop) or '-'})"
+    if a.labels:
+        keep = set(a.labels.split(","))
+        gold = [{**g, "spans": [s for s in g["spans"] if s["label"] in keep]} for g in gold]
+        pred = [{**p, "spans": [s for s in p["spans"] if s["label"] in keep]} for p in pred]
+        title += f", türler: {a.labels}"
+    res = evaluate(gold, pred, drop_attrs=drop)
+    print(report(res, title))
     return 0
 
 
