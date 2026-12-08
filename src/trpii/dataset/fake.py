@@ -211,17 +211,30 @@ ORG_ROOTS = ["Akdeniz", "Yıldız", "Anadolu", "Toros", "Ege", "Marmara", "Kuzey
 ORG_SECTORS = ["Lojistik", "Yazılım", "Gıda", "İnşaat", "Tekstil", "Enerji", "Sigorta",
                "Sağlık Hizmetleri", "Turizm", "Danışmanlık", "Otomotiv", "Eğitim Kurumları"]  # fmt: skip
 ORG_SUFFIX = ["A.Ş.", "Ltd. Şti.", "", "Holding", "Grup"]
-PUBLIC_ORGS = ["Akdeniz Üniversitesi Hastanesi", "Kepez Belediyesi", "SGK", "Vergi Dairesi",
-               "Ziraat Bankası", "Garanti BBVA", "Akbank", "İş Bankası", "Yapı Kredi",
-               "Türk Telekom", "Turkcell", "Vodafone", "PTT", "Yurtiçi Kargo", "Aras Kargo"]  # fmt: skip
+ORG_BY_KIND = {
+    "banka": ["Ziraat Bankası", "Halkbank", "VakıfBank", "Akbank", "Garanti BBVA", "İş Bankası",
+              "Yapı Kredi", "QNB", "DenizBank", "Anadolu Katılım Bankası", "Toros Yatırım Bankası"],
+    "hastane": ["Akdeniz Üniversitesi Hastanesi", "Özel Toros Hastanesi", "Ege Şehir Hastanesi",
+                "Anadolu Tıp Merkezi", "Özel Doruk Kliniği", "Marmara Göz Hastanesi",
+                "Kepez Devlet Hastanesi"],
+    "kargo": ["Yurtiçi Kargo", "Aras Kargo", "MNG Kargo", "PTT Kargo", "Sürat Kargo",
+              "Atlas Lojistik", "Pusula Kurye"],
+    "kamu": ["SGK", "Kepez Belediyesi", "Muratpaşa Vergi Dairesi", "Antalya Nüfus Müdürlüğü",
+             "Çankaya Belediyesi", "İŞKUR", "Tapu Müdürlüğü"],
+    "telekom": ["Türk Telekom", "Turkcell", "Vodafone", "Mavi Net İnternet", "Zirve Fiber"],
+    "sigorta": ["Anadolu Sigorta", "Güven Sigorta", "Doruk Sigorta A.Ş.", "Bereket Hayat Sigorta"],
+}  # fmt: skip
+ORG_KINDS = ("sirket", *ORG_BY_KIND)
 
 
-def organization(rng: random.Random) -> str:
-    if rng.random() < 0.35:
-        return rng.choice(PUBLIC_ORGS)
+def organization(rng: random.Random, kind: str | None = None) -> str:
+    """kind: sirket, banka, hastane, kargo, kamu, telekom, sigorta (None = any)."""
+    if kind is None:
+        kind = rng.choice(ORG_KINDS)
+    if kind != "sirket":
+        return rng.choice(ORG_BY_KIND[kind])
     name = f"{rng.choice(ORG_ROOTS)} {rng.choice(ORG_SECTORS)}"
-    suffix = rng.choice(ORG_SUFFIX)
-    return f"{name} {suffix}".strip()
+    return f"{name} {rng.choice(ORG_SUFFIX)}".strip()
 
 
 def email(rng: random.Random, name: str | None = None) -> str:

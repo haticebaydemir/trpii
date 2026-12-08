@@ -117,3 +117,16 @@ def test_prompt_traps_vary() -> None:
     a = build_prompt("banka", "resmi", 5, random.Random(1))
     b = build_prompt("banka", "resmi", 5, random.Random(2))
     assert a != b
+
+
+def test_kurum_kind() -> None:
+    from trpii.dataset.fake import ORG_BY_KIND
+
+    for seed in range(30):
+        f = fill("{KURUM_1.banka} ve {KURUM_2.hastane}", random.Random(seed), "test")
+        assert f.text[f.spans[0]["start"] : f.spans[0]["end"]] in ORG_BY_KIND["banka"]
+        assert f.text[f.spans[1]["start"] : f.spans[1]["end"]] in ORG_BY_KIND["hastane"]
+    with pytest.raises(FillError):
+        fill("{KURUM_1.uzay}", random.Random(0))
+    with pytest.raises(FillError):
+        fill("{KISI_1.banka}", random.Random(0))

@@ -10,8 +10,9 @@ span, and re-inflects Turkish case suffixes. Output records still need human rev
 
 Backends:
   claude-cli  — Claude Code CLI in non-interactive mode (`claude -p`)
-  openai      — any OpenAI-compatible endpoint (vLLM, OpenAI, ...), env: LLM_BASE_URL,
+  openai      — any OpenAI-compatible endpoint (vLLM, Ollama, API), env: LLM_BASE_URL,
                 LLM_API_KEY, LLM_MODEL
+Only use personal accounts and hardware for this project: never an employer's.
 """
 
 from __future__ import annotations
@@ -86,7 +87,9 @@ KURALLAR (çok önemli):
 2. Aynı kişiye tekrar değinirken aynı yer tutucuyu kullan. Sadece adı için {{KISI_1.ad}},
    sadece soyadı için {{KISI_1.soyad}} yaz. Örnek: "{{KISI_1.ad}} Bey", "Sayın {{KISI_1}}".
 3. Unvan ve hitaplar (Sayın, Dr., Bey, Hanım) ve "TC:", "Tel:" gibi etiketler yer tutucunun DIŞINDA kalsın.
-4. Kişi ve kurum yer tutucularına ek getirebilirsin: {{KISI_1}}'e, {{KURUM_1}}'dan. Sayı içeren yer tutuculara
+4. Kurum türünü belirt: {{KURUM_1.banka}}, {{KURUM_1.hastane}}, {{KURUM_1.kargo}}, {{KURUM_1.kamu}},
+   {{KURUM_1.telekom}}, {{KURUM_1.sigorta}} veya {{KURUM_1.sirket}}.
+   Kişi ve kurum yer tutucularına ek getirebilirsin: {{KISI_1}}'e, {{KURUM_1}}'dan. Sayı içeren yer tutuculara
    (TCKN, IBAN, TELEFON, KART, VKN, PLAKA, IP, PASAPORT) EK GETİRME.
 5. Metinlerin yaklaşık üçte birine kişisel veri OLMAYAN ama kişisel veriye benzeyen tuzaklar koy ve bunları
    doğrudan yaz (yer tutucu kullanma). Bu çağrıda şu tuzak türlerini kullan: {traps}.
@@ -111,7 +114,7 @@ def build_prompt(domain: str, style: str, n: int, rng: random.Random | None = No
 
 # ------------------------------------------------------------------------- fill
 
-PH_RE = re.compile(r"\{([A-Z_]+?)_(\d+)(?:\.(ad|soyad))?\}('[a-zçğıöşüA-ZÇĞİÖŞÜ]+)?")
+PH_RE = re.compile(r"\{([A-Z_]+?)_(\d+)(?:\.([a-z]+))?\}('[a-zçğıöşüA-ZÇĞİÖŞÜ]+)?")
 
 
 @dataclass
@@ -135,7 +138,6 @@ def _value(kind: str, rng: random.Random, split: str) -> Any:
         "IP": fake.ip,
         "DOGUM_TARIHI": fake.birth_date,
         "PASAPORT": fake.passport,
-        "KURUM": fake.organization,
     }
     if kind == "KISI":
         return fake.person_parts(rng, split)
@@ -199,18 +201,24 @@ def fill(
         out.append(chunk)
         pos += len(chunk)
         key = (kind, idx)
-        if key not in values:
+        if key not in values and kind != "KURUM":
             if kind == "EPOSTA" and people and rng.random() < 0.7:
                 values[key] = fake.email(rng, " ".join(rng.choice(people)))
             else:
                 values[key] = _value(kind, rng, split)
+        if key not in values and kind == "KURUM":
+            if part is not None and part not in fake.ORG_KINDS:
+                raise FillError(f"unknown KURUM kind {part}")
+            values[key] = fake.organization(rng, part)
         v = values[key]
         if kind == "KISI":
+            if part not in (None, "ad", "soyad"):
+                raise FillError(f".{part} not allowed on KISI")
             first, last = v
             surface = first if part == "ad" else last if part == "soyad" else f"{first} {last}"
         else:
-            if part:
-                raise FillError(f".{part} only allowed on KISI")
+            if part and kind != "KURUM":
+                raise FillError(f".{part} not allowed on {kind}")
             surface = v
         surface = styled(surface, style) if kind != "EPOSTA" else surface
         label = kind
@@ -248,6 +256,8 @@ def _extract_json_array(raw: str) -> list[dict[str, Any]]:
 
 
 def call_claude_cli(prompt: str, timeout: int = 300) -> str:
+    """Claude Code CLI, non-interactive. Uses whatever account the CLI is logged into:
+    check with `/status` inside `claude` that it is your PERSONAL account."""
     exe = shutil.which("claude")
     if exe is None:
         raise RuntimeError("`claude` bulunamadı. Claude Code CLI kurulu ve PATH'te mi?")
@@ -340,15 +350,17 @@ def run(
 
 def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(description="trpii sentetik veri üretimi")
-    ap.add_argument("--backend", choices=sorted(BACKENDS), default="claude-cli")
+    ap.add_argument("--backend", choices=sorted(BACKENDS), required=True)
     ap.add_argument("--calls", type=int, default=1, help="LLM çağrı sayısı")
     ap.add_argument("--per-call", type=int, default=10, help="çağrı başına metin")
     ap.add_argument("--split", choices=["train", "dev", "test"], default="test")
-    ap.add_argument("--seed", type=int, default=0)
+    ap.add_argument("--seed", type=int, default=None, help="boş bırakılırsa benzersiz seed seçilir")
     ap.add_argument("--out", type=Path, required=True)
     a = ap.parse_args(argv)
     start = sum(1 for _ in a.out.open(encoding="utf-8")) if a.out.exists() else 0
-    written, failed = run(a.backend, a.calls, a.per_call, a.split, a.seed, a.out, start)
+    seed = a.seed if a.seed is not None else random.SystemRandom().randrange(2**31)
+    print(f"seed: {seed}")
+    written, failed = run(a.backend, a.calls, a.per_call, a.split, seed, a.out, start)
     print(f"{written} örnek yazıldı ({a.out}), {failed} başarısız")
     return 0 if written else 1
 
