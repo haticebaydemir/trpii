@@ -16,3 +16,4 @@ mlruns/
 wandb/
 data/generated/
 data/pred_*.jsonl
+models/
