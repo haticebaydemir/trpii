@@ -62,3 +62,20 @@ def test_address_contains_ilce_il(seed: int) -> None:
 def test_email_ascii(seed: int) -> None:
     e = fake.email(random.Random(seed))
     assert re.fullmatch(r"[a-z0-9._]+@[a-z]+\.com", e), e
+
+
+def test_org_split_disjoint_and_nonempty() -> None:
+    import random as _r
+
+    from trpii.dataset import fake as F
+
+    for kind in F.ORG_BY_KIND:
+        tr = {o for o in F.ORG_BY_KIND[kind] if F.org_in_split(o, "train")}
+        te = {o for o in F.ORG_BY_KIND[kind] if F.org_in_split(o, "test")}
+        assert tr and te, kind
+        assert not tr & te
+    rng = _r.Random(0)
+    train = {F.organization(rng, None, "train") for _ in range(3000)}
+    test = {F.organization(rng, None, "test") for _ in range(3000)}
+    assert not train & test
+    assert "Aras Kargo" not in train and "QNB" not in train

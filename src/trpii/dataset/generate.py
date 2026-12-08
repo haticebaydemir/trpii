@@ -226,7 +226,7 @@ def fill(
         if key not in values and kind == "KURUM":
             if part is not None and part not in fake.ORG_KINDS:
                 raise FillError(f"unknown KURUM kind {part}")
-            values[key] = fake.organization(rng, part)
+            values[key] = fake.organization(rng, part, split)
         v = values[key]
         if kind == "KISI":
             if part not in (None, "ad", "soyad"):

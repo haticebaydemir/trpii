@@ -23,8 +23,8 @@ def test_clean_dedupes_filters_and_refills() -> None:
     out, stats = clean(recs, refill=3, seed=1)
     assert stats["kept"] == 1 and stats["duplicate"] == 1 and stats["literal_pii"] == 1
     assert len(out) == 4
-    assert len({r["text"] for r in out[1:]}) == 3
-    for r in out[1:]:
+    assert len({r["text"] for r in out}) == 4
+    for r in out:
         for s in r["spans"]:
             assert 0 <= s["start"] < s["end"] <= len(r["text"])
 

@@ -2,8 +2,8 @@
 
 Filtering drops records whose *template* already contains PII written literally
 (the LLM ignored the placeholder rule), because such PII would be in the text
-without a label. Re-filling reuses each kept template with fresh names, numbers
-and styles: no LLM call, exact labels.
+without a label. Every kept template is then filled 1 + N times from the current
+pools (the original fill is not reused): no LLM call, exact labels.
 
     python -m trpii.dataset.clean data/generated/train_raw*.jsonl \\
         --out data/generated/train_clean.jsonl --refill 4
@@ -76,9 +76,10 @@ def clean(
             stats["literal_pii"] += 1
             continue
         stats["kept"] += 1
-        out.append(r)
         split = meta.get("split", "train")
-        for k in range(1, refill + 1):
+        # every copy, the first one included, is filled anew: values always come from the
+        # current pools and split rules, never from the run that produced the template
+        for k in range(refill + 1):
             style = meta.get("style")
             try:
                 f = fill(tpl, rng, split, style)
@@ -93,7 +94,7 @@ def clean(
                     "meta": {**meta, "refill": k},
                 }
             )
-            stats["refilled"] += 1
+            stats["filled"] += 1
     return out, stats
 
 
@@ -101,7 +102,7 @@ def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(description="trpii: üretilen veriyi temizle ve yeniden doldur")
     ap.add_argument("inputs", nargs="+", type=Path)
     ap.add_argument("--out", type=Path, required=True)
-    ap.add_argument("--refill", type=int, default=0, help="şablon başına ek doldurma sayısı")
+    ap.add_argument("--refill", type=int, default=0, help="şablon başına EK doldurma (toplam 1+N)")
     ap.add_argument("--seed", type=int, default=0)
     ap.add_argument("--show", type=int, default=5, help="elenen örneklerden kaç tanesi gösterilsin")
     a = ap.parse_args(argv)

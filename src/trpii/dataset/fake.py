@@ -222,8 +222,9 @@ ORG_BY_KIND = {
     "kamu": ["SGK", "Konyaaltı Belediyesi", "Muratpaşa Vergi Dairesi", "Antalya Nüfus Müdürlüğü",
              "Çankaya Belediyesi", "İŞKUR", "Ankara Tapu Müdürlüğü", "Sağlık Bakanlığı",
              "Antalya Valiliği", "Esenyurt Kaymakamlığı", "Göç İdaresi Başkanlığı"],
-    "telekom": ["Türk Telekom", "Turkcell", "Vodafone", "Mavi Net İnternet", "Zirve Fiber"],
-    "sigorta": ["Anadolu Sigorta", "Güven Sigorta", "Doruk Sigorta A.Ş.", "Bereket Hayat Sigorta"],
+    "telekom": ["Türk Telekom", "Turkcell", "Vodafone", "Mavi Net İnternet", "Zirve Fiber", "Atlas GSM"],
+    "sigorta": ["Anadolu Sigorta", "Güven Sigorta", "Doruk Sigorta A.Ş.", "Bereket Hayat Sigorta",
+                "Liman Sigorta", "Kartal Sigorta", "Yaprak Sigorta"],
     "yargi": ["Yargıtay 12. Ceza Dairesi", "Yargıtay 9. Hukuk Dairesi", "Danıştay 5. Daire",
               "Anayasa Mahkemesi", "Antalya 3. Asliye Hukuk Mahkemesi", "Ankara 2. İş Mahkemesi",
               "İzmir Bölge Adliye Mahkemesi", "Kadıköy 1. Sulh Ceza Hakimliği",
@@ -234,19 +235,55 @@ ORG_BY_KIND = {
                "Necip Fazıl Kısakürek Anadolu Lisesi", "Toros Koleji"],
     "sistem": ["e-Devlet", "e-Nabız", "UYAP", "GİB İnteraktif Vergi Dairesi", "e-Okul", "ALO 170"],
     "market": ["Çınar Market", "Akdeniz Market", "Bereket Fırını", "Gül Eczanesi", "Umut Kırtasiye",
-               "Deniz Optik", "Barış Kuaför", "Ege Pastanesi", "Hamza Usta Kebap"],
+               "Deniz Optik", "Barış Kuaför", "Ege Pastanesi", "Hamza Usta Kebap", "Nehir Fırını",
+               "Papatya Çiçekçilik", "Menekşe Eczanesi"],
 }  # fmt: skip
 ORG_KINDS = ("sirket", *ORG_BY_KIND)
 
 
-def organization(rng: random.Random, kind: str | None = None) -> str:
-    """kind: sirket or a key of ORG_BY_KIND (None = any)."""
+# Organisations that occur in the frozen test set (v1, 120 examples) are kept out of
+# train/dev; all others are split 80/20 by hash like names.
+_TEST_ORGS = frozenset(
+    _n
+    for _n in (
+        "Akdeniz Tekstil Holding", "Aras Kargo", "Ege Turizm A.Ş.", "Kepez Belediyesi",
+        "Koç Holding", "MHRS", "Marmara Göz Hastanesi", "Marmara Sağlık Hizmetleri Grup",
+        "Marmara Sigorta Grup", "Marmara Yazılım Holding", "Muratpaşa Vergi Dairesi",
+        "Mustafa Kemal Paşa Lisesi", "QNB", "Toros Yatırım Bankası", "Yargıtay 3. Hukuk Dairesi",
+        "Yurtiçi Kargo", "Yıldız Market", "Zirve Otomotiv Ltd. Şti.", "Çınar Gıda Grup",
+        "Çınar İnşaat A.Ş.", "Özel Toros Hastanesi",
+    )
+)  # fmt: skip
+
+
+def _org_key(name: str) -> str:
+    tr = str.maketrans("çğıöşüâêîûÇĞİÖŞÜÂÊÎÛ", "cgiosuaeiuCGIOSUAEIU")
+    return " ".join(name.translate(tr).lower().split())
+
+
+_TEST_ORG_KEYS = frozenset(_org_key(n) for n in _TEST_ORGS)
+
+
+def org_in_split(name: str, split: str) -> bool:
+    key = _org_key(name)
+    if key in _TEST_ORG_KEYS:
+        return split == "test"
+    return _in_split(key, split)
+
+
+def organization(rng: random.Random, kind: str | None = None, split: str = "train") -> str:
+    """kind: sirket or a key of ORG_BY_KIND (None = any). Respects the train/test split."""
     if kind is None:
         kind = rng.choice(ORG_KINDS)
     if kind != "sirket":
-        return rng.choice(ORG_BY_KIND[kind])
-    name = f"{rng.choice(ORG_ROOTS)} {rng.choice(ORG_SECTORS)}"
-    return f"{name} {rng.choice(ORG_SUFFIX)}".strip()
+        pool = [o for o in ORG_BY_KIND[kind] if org_in_split(o, split)]
+        return rng.choice(pool or ORG_BY_KIND[kind])
+    for _ in range(200):
+        name = f"{rng.choice(ORG_ROOTS)} {rng.choice(ORG_SECTORS)}"
+        name = f"{name} {rng.choice(ORG_SUFFIX)}".strip()
+        if org_in_split(name, split):
+            return name
+    return name
 
 
 def email(rng: random.Random, name: str | None = None) -> str:
