@@ -1,0 +1,42 @@
+[project]
+name = "trpii"
+version = "0.0.1"
+description = "Turkish PII detection and pseudonymization for LLM pipelines."
+readme = "README.md"
+license = "Apache-2.0"
+requires-python = ">=3.10"
+authors = [{ name = "Hatice Baydemir" }]
+dependencies = []
+
+[project.optional-dependencies]
+model = ["onnxruntime>=1.18", "tokenizers>=0.19"]
+server = ["fastapi>=0.110", "uvicorn>=0.29"]
+litellm = ["litellm>=1.40"]
+presidio = ["presidio-analyzer>=2.2"]
+
+[project.scripts]
+trpii = "trpii.cli:main"
+
+[dependency-groups]
+dev = ["pytest>=8", "hypothesis>=6", "ruff>=0.6", "mypy>=1.10", "pre-commit>=3"]
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.ruff]
+line-length = 100
+target-version = "py310"
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "B", "UP", "SIM", "RUF"]
+# Turkish text uses ı, İ, ş, ğ by design
+ignore = ["RUF001", "RUF002", "RUF003"]
+
+[tool.mypy]
+strict = true
+packages = ["trpii"]
+mypy_path = "src"
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
