@@ -1,6 +1,6 @@
 # trpii — Etiketleme rehberi
 
-**Sürüm:** v1.0 · 2026-12-08
+**Sürüm:** v1.1 · 2026-12-08
 **Kapsam:** Türkçe düz metin, sohbet mesajları ve ASR (konuşmadan metne) dökümleri
 
 Bu rehberin amacı tek bir şey: **aynı metni iki farklı kişi (ya da iki hafta arayla aynı kişi) etiketlediğinde aynı sonuç çıksın.** Rehberde cevabı olmayan bir durumla karşılaşırsan, örneği `data/belirsiz.md` dosyasına yaz, rehbere bir kural ekle, sürüm numarasını artır ve aşağıdaki değişiklik günlüğüne not düş.
@@ -185,6 +185,10 @@ Köşeli parantez etiketlenen span'i gösterir. `✗` işaretli satırlarda hiç
 | 28 | `ahmetyilmaz1990@gmail.com` | `EPOSTA` (tek span) | E-postanın içindeki ad ayrıca etiketlenmez |
 | 29 | `numaram sıfır beş yüz otuz iki ııı yüz yirmi üç` | span `sıfır…yirmi üç` | Aradaki dolgu dahil |
 | 30 | `Dr. Ayşe Kaya'nın hastası` | `[Ayşe Kaya]` KISI | Unvan ve ek hariç |
+| 31 | `pazar kahvaltıya gül de gelir belki` | `[gül]` KISI | Bağlam (gelmek, söylemek, aramak gibi bir eylemin öznesi ya da nesnesi olmak) sözcüğü kişiye çeviriyor; küçük harf olması fark etmez |
+| 32 | `gül pastası yapmıştı` | ✗ | Aynı sözcük bu bağlamda cins isim |
+| 33 | `[Deniz]'le deniz kenarında buluşacağız` | yalnız ilki KISI | Aynı cümlede iki anlam |
+| 34 | `barış manço şarkıları` | `[barış manço]` KISI, `kamu` | Küçük harfle yazılmış kamu figürü |
 
 ---
 
@@ -231,3 +235,4 @@ Her örnek bir satırdır (JSONL). Ofsetler orijinal metindeki **Python karakter
 | Sürüm | Tarih | Değişiklik |
 |---|---|---|
 | 1.0 | 2026-12-08 | İlk sürüm: 14 tür, sınır kuralları, özellikler, ASR kuralları, 30 zor örnek, JSONL biçimi |
+| 1.1 | 2026-12-08 | İlk 60 örneğin incelemesinden: bağlama göre kişi adına dönüşen cins isimler (örnek 31-34) |

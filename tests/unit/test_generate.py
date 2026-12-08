@@ -130,3 +130,27 @@ def test_kurum_kind() -> None:
         fill("{KURUM_1.uzay}", random.Random(0))
     with pytest.raises(FillError):
         fill("{KISI_1.banka}", random.Random(0))
+
+
+def test_literal_spans() -> None:
+    f = fill(
+        "ara [[TELEFON|belirsiz:0850 222 00 00]] ya da {KISI_1}'e yaz, "
+        "tc [[TCKN|gecersiz:12345678901]]",
+        random.Random(0),
+    )
+    got = [(f.text[s["start"] : s["end"]], s["label"], s["attrs"]) for s in f.spans]
+    assert got[0] == ("0850 222 00 00", "TELEFON", {"belirsiz": True})
+    assert got[1][1] == "KISI"
+    assert got[2] == ("12345678901", "TCKN", {"gecersiz": True})
+    assert "[[" not in f.text
+
+
+def test_gender_from_kinship() -> None:
+    from trpii.dataset.names import FEMALE, MALE, UNISEX
+
+    for seed in range(60):
+        f = fill("babam {KISI_1}, annem {KISI_2}", random.Random(seed), "test")
+        dad = f.text[f.spans[0]["start"] : f.spans[0]["end"]].rsplit(" ", 1)[0]
+        mom = f.text[f.spans[1]["start"] : f.spans[1]["end"]].rsplit(" ", 1)[0]
+        assert all(p in MALE + UNISEX for p in dad.split(" ")), dad
+        assert all(p in FEMALE + UNISEX for p in mom.split(" ")), mom

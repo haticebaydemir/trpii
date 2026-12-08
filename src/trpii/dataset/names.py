@@ -16,7 +16,7 @@ MALE = [
     # Arabic-origin / religious
     "Abdurrahman", "Ubeydullah", "Muhammed", "Muhammed Emin", "Enver", "Hamza", "Bilal", "Talha", "Zübeyir",
     # Laz / Circassian / regional
-    "Temel", "Dursun Ali", "Murtaz", "Aslan", "Tamer", "Aydın",
+    "Temel", "Dursun Ali", "Murtaz", "Aslan", "Tamer", "Aydın", "Şenol",
     # foreign
     "John", "Daniel", "Ahmad", "Ivan", "Giorgi", "Omar", "Khalid", "Thomas",
 ]  # fmt: skip
@@ -38,7 +38,7 @@ FEMALE = [
 ]  # fmt: skip
 
 UNISEX = ["Deniz", "Umut", "Ilgın", "Ege", "Toprak", "Evren", "Derin", "Bora", "Nehir", "Çağrı",
-          "Barış", "Şenol", "Doğa", "Kumsal", "Yağmur", "Özgür", "Aras", "İlke"]  # fmt: skip
+          "Barış", "Doğa", "Kumsal", "Yağmur", "Özgür", "Aras", "İlke"]  # fmt: skip
 
 SURNAMES = [
     "Yılmaz", "Kaya", "Demir", "Şahin", "Çelik", "Yıldız", "Yıldırım", "Öztürk", "Aydın", "Özdemir",
@@ -82,4 +82,32 @@ FEMALE_HITAP = (
     "teyze",
     "abla",
     "hanımefendi",
+)
+
+# Kinship words that imply gender when they come right BEFORE a name ("babam Ali").
+MALE_PRE = (
+    "babam",
+    "babası",
+    "oğlum",
+    "oğlu",
+    "abim",
+    "dedem",
+    "amcam",
+    "dayım",
+    "kocam",
+    "eniştem",
+)
+FEMALE_PRE = (
+    "annem",
+    "annesi",
+    "kızım",
+    "kızı",
+    "ablam",
+    "ninem",
+    "babaannem",
+    "anneannem",
+    "teyzem",
+    "halam",
+    "karım",
+    "yengem",
 )

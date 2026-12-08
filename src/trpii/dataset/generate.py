@@ -32,7 +32,7 @@ from typing import Any
 
 from trpii.dataset import fake
 from trpii.dataset.harmony import harmonize
-from trpii.dataset.names import FEMALE_HITAP, MALE_HITAP
+from trpii.dataset.names import FEMALE_HITAP, FEMALE_PRE, MALE_HITAP, MALE_PRE
 
 PROMPT_VERSION = "gen-v2"
 
@@ -114,6 +114,9 @@ def build_prompt(domain: str, style: str, n: int, rng: random.Random | None = No
 
 # ------------------------------------------------------------------------- fill
 
+# Literal span with fixed text and attributes, for hand-written templates:
+#   [[TELEFON|belirsiz:0850 222 00 00]]  ->  "0850 222 00 00" labelled TELEFON, attrs {belirsiz: True}
+LIT_RE = re.compile(r"\[\[([A-Z_]+)((?:\|[a-z]+)*):(.+?)\]\]")
 PH_RE = re.compile(r"\{([A-Z_]+?)_(\d+)(?:\.([a-z]+))?\}('[a-zçğıöşüA-ZÇĞİÖŞÜ]+)?")
 
 
@@ -178,6 +181,12 @@ def _genders(template: str) -> dict[str, str]:
             out.setdefault(m.group(1), "m")
         elif w.startswith(_FEMALE_A):
             out.setdefault(m.group(1), "f")
+    for m in re.finditer(r"([^\s,.!?;:]+)\s+\{KISI_(\d+)(?:\.(?:ad|soyad))?\}", template):
+        w = m.group(1).translate(_TR_LOWER).lower()
+        if w in MALE_PRE:
+            out.setdefault(m.group(2), "m")
+        elif w in FEMALE_PRE:
+            out.setdefault(m.group(2), "f")
     return out
 
 
@@ -232,12 +241,31 @@ def fill(
         cursor = m.end()
     out.append(template[cursor:])
     text = "".join(out)
+    text, spans = _apply_literals(text, spans)
     if re.search(r"\{[A-Z_]+(_\d+)?(\.\w+)?\}", text):
         raise FillError(f"unresolved placeholder in: {text[:80]}")
     for s in spans:
         if text[s["start"] : s["end"]] != text[s["start"] : s["end"]].strip():
             raise FillError("span with surrounding whitespace")
     return Filled(text=text, spans=spans)
+
+
+def _apply_literals(text: str, spans: list[dict[str, Any]]) -> tuple[str, list[dict[str, Any]]]:
+    """Resolve [[LABEL|attr:text]] markers after placeholder filling, shifting earlier spans."""
+    while m := LIT_RE.search(text):
+        label, attrs_s, literal = m.group(1), m.group(2), m.group(3)
+        delta = len(literal) - (m.end() - m.start())
+        for s in spans:
+            if s["start"] >= m.end():
+                s["start"] += delta
+                s["end"] += delta
+        attrs = {a: True for a in attrs_s.split("|") if a}
+        spans.append(
+            {"start": m.start(), "end": m.start() + len(literal), "label": label, "attrs": attrs}
+        )
+        text = text[: m.start()] + literal + text[m.end() :]
+    spans.sort(key=lambda s: s["start"])
+    return text, spans
 
 
 # ---------------------------------------------------------------------- backends
