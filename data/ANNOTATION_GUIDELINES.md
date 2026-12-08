@@ -192,6 +192,7 @@ Köşeli parantez etiketlenen span'i gösterir. `✗` işaretli satırlarda hiç
 | 35 | `Kepez Belediyesi'ne başvurdum` | `[Kepez Belediyesi]` KURUM | Adı belli tek kurum; ek hariç |
 | 36 | `nüfus müdürlüğüne gittim` | ✗ | Kurum türü, belli bir kurum değil |
 | 37 | `Mustafa Kemal Paşa Lisesi'nin kayıtları` | `[Mustafa Kemal Paşa Lisesi]` KURUM | İçindeki kişi adı ayrıca etiketlenmez |
+| 38 | `Atatürk Kültür Merkezi'nde konser var` | ✗ | Mekân adı (salon, stadyum, park); kurum olarak değil yer olarak geçiyor |
 
 ---
 
@@ -239,4 +240,4 @@ Her örnek bir satırdır (JSONL). Ofsetler orijinal metindeki **Python karakter
 |---|---|---|
 | 1.0 | 2026-12-08 | İlk sürüm: 14 tür, sınır kuralları, özellikler, ASR kuralları, 30 zor örnek, JSONL biçimi |
 | 1.1 | 2026-12-08 | İlk 60 örneğin incelemesinden: bağlama göre kişi adına dönüşen cins isimler (örnek 31-34) |
-| 1.2 | 2026-12-08 | KURUM: adı belli tek kurum etiketlenir, kurum türü ifadeleri etiketlenmez (örnek 35-37). Test setinde 1 düzeltme (test-c00048) |
+| 1.2 | 2026-12-08 | KURUM: adı belli tek kurum etiketlenir, kurum türü ifadeleri ve mekân adları etiketlenmez (örnek 35-38). Test setinde 1 düzeltme (test-c00048) |

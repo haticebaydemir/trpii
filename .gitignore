@@ -17,3 +17,4 @@ wandb/
 data/generated/
 data/pred_*.jsonl
 models/
+data/hatalar*.md
