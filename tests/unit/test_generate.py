@@ -71,8 +71,6 @@ def test_labelstudio_roundtrip() -> None:
     rec = {"id": "x", "text": f.text, "spans": f.spans, "meta": {"split": "test"}}
     task = to_tasks([rec])[0]
     task["annotations"] = [{"result": task["predictions"][0]["result"]}]
-    for i, r in enumerate(task["annotations"][0]["result"]):
-        r["id"] = f"r{i}"
     back = convert_task(task)
     assert [(s["start"], s["end"], s["label"]) for s in back["spans"]] == [
         (s["start"], s["end"], s["label"]) for s in f.spans
@@ -154,3 +152,17 @@ def test_gender_from_kinship() -> None:
         mom = f.text[f.spans[1]["start"] : f.spans[1]["end"]].rsplit(" ", 1)[0]
         assert all(p in MALE + UNISEX for p in dad.split(" ")), dad
         assert all(p in FEMALE + UNISEX for p in mom.split(" ")), mom
+
+
+def test_labelstudio_attrs_roundtrip() -> None:
+    f = fill(
+        "tc [[TCKN|gecersiz:12345678901]], [[KISI|kamu|belirsiz:Sezen Aksu]]", random.Random(0)
+    )
+    rec = {"id": "x", "text": f.text, "spans": f.spans, "meta": {}}
+    task = to_tasks([rec])[0]
+    task["annotations"] = [{"result": task["predictions"][0]["result"]}]
+    back = convert_task(task)
+    assert [s["attrs"] for s in back["spans"]] == [
+        {"gecersiz": True},
+        {"kamu": True, "belirsiz": True},
+    ]

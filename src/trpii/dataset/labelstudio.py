@@ -102,23 +102,41 @@ if __name__ == "__main__":
 
 
 def to_tasks(records: list[dict[str, Any]]) -> list[dict[str, Any]]:
-    """trpii records -> Label Studio tasks with pre-annotations (code-point offsets)."""
+    """trpii records -> Label Studio tasks with pre-annotations (code-point offsets).
+
+    Span attributes are emitted as per-region `choices` results that share the region id,
+    so they show up (and can be edited) in Label Studio and survive the round trip.
+    """
     tasks = []
-    for rec in records:
-        result = [
-            {
-                "from_name": "label",
-                "to_name": "text",
-                "type": "labels",
-                "value": {
-                    "start": s["start"],
-                    "end": s["end"],
-                    "text": rec["text"][s["start"] : s["end"]],
-                    "labels": [s["label"]],
-                },
+    for n, rec in enumerate(records):
+        result: list[dict[str, Any]] = []
+        for i, s in enumerate(rec["spans"]):
+            rid = f"p{n}_{i}"
+            value = {
+                "start": s["start"],
+                "end": s["end"],
+                "text": rec["text"][s["start"] : s["end"]],
             }
-            for s in rec["spans"]
-        ]
+            result.append(
+                {
+                    "id": rid,
+                    "from_name": "label",
+                    "to_name": "text",
+                    "type": "labels",
+                    "value": {**value, "labels": [s["label"]]},
+                }
+            )
+            chosen = [a for a in ATTRS if s.get("attrs", {}).get(a)]
+            if chosen:
+                result.append(
+                    {
+                        "id": rid,
+                        "from_name": "attrs",
+                        "to_name": "text",
+                        "type": "choices",
+                        "value": {**value, "choices": chosen},
+                    }
+                )
         meta = {k: v for k, v in rec.get("meta", {}).items() if not isinstance(v, (dict, list))}
         tasks.append(
             {
