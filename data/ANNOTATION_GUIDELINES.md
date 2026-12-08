@@ -1,6 +1,6 @@
 # trpii — Etiketleme rehberi
 
-**Sürüm:** v1.1 · 2026-12-08
+**Sürüm:** v1.2 · 2026-12-08
 **Kapsam:** Türkçe düz metin, sohbet mesajları ve ASR (konuşmadan metne) dökümleri
 
 Bu rehberin amacı tek bir şey: **aynı metni iki farklı kişi (ya da iki hafta arayla aynı kişi) etiketlediğinde aynı sonuç çıksın.** Rehberde cevabı olmayan bir durumla karşılaşırsan, örneği `data/belirsiz.md` dosyasına yaz, rehbere bir kural ekle, sürüm numarasını artır ve aşağıdaki değişiklik günlüğüne not düş.
@@ -34,7 +34,7 @@ Bu rehberin amacı tek bir şey: **aynı metni iki farklı kişi (ya da iki haft
 | `PASAPORT` | Pasaport numarası | Bağlamdan pasaport olduğu açık olan numara | — |
 | `KISI` | Gerçek ya da gerçek gibi sunulan bir kişinin adı | Ad, soyad, ad+soyad, tek başına ad ya da soyad (kişiyi işaret ediyorsa), lakap | Unvan, hitap, ek; sokak/okul/şirket adının içindeki kişi adı |
 | `ADRES` | Posta adresi | Mahalle/sokak/cadde düzeyinden başlayan adres; kapı no, daire, posta kodu, ilçe/il dahil | Tek başına il veya ilçe adı (bkz. 4.5) |
-| `KURUM` | Şirket, kurum, okul, hastane, banka | Adın tamamı (`Akdeniz Üniversitesi Hastanesi`) | Genel ifadeler (`bankanız`, `hastane`) |
+| `KURUM` | Adı belli tek bir şirket, kurum, okul, hastane, banka, mahkeme ya da kamu sistemi | Adın tamamı (`Akdeniz Üniversitesi Hastanesi`, `Kepez Belediyesi`, `MHRS`) | Kurumun türünü belirten genel ifadeler (`bankanız`, `hastane`, `belediye`, `nüfus müdürlüğü`) |
 | `OZEL` | Kuruma özel terim | Yalnızca o örneğin `meta.ozel_terimler` listesinde verilen terimler | Listede olmayan her şey |
 
 ---
@@ -189,6 +189,9 @@ Köşeli parantez etiketlenen span'i gösterir. `✗` işaretli satırlarda hiç
 | 32 | `gül pastası yapmıştı` | ✗ | Aynı sözcük bu bağlamda cins isim |
 | 33 | `[Deniz]'le deniz kenarında buluşacağız` | yalnız ilki KISI | Aynı cümlede iki anlam |
 | 34 | `barış manço şarkıları` | `[barış manço]` KISI, `kamu` | Küçük harfle yazılmış kamu figürü |
+| 35 | `Kepez Belediyesi'ne başvurdum` | `[Kepez Belediyesi]` KURUM | Adı belli tek kurum; ek hariç |
+| 36 | `nüfus müdürlüğüne gittim` | ✗ | Kurum türü, belli bir kurum değil |
+| 37 | `Mustafa Kemal Paşa Lisesi'nin kayıtları` | `[Mustafa Kemal Paşa Lisesi]` KURUM | İçindeki kişi adı ayrıca etiketlenmez |
 
 ---
 
@@ -236,3 +239,4 @@ Her örnek bir satırdır (JSONL). Ofsetler orijinal metindeki **Python karakter
 |---|---|---|
 | 1.0 | 2026-12-08 | İlk sürüm: 14 tür, sınır kuralları, özellikler, ASR kuralları, 30 zor örnek, JSONL biçimi |
 | 1.1 | 2026-12-08 | İlk 60 örneğin incelemesinden: bağlama göre kişi adına dönüşen cins isimler (örnek 31-34) |
+| 1.2 | 2026-12-08 | KURUM: adı belli tek kurum etiketlenir, kurum türü ifadeleri etiketlenmez (örnek 35-37). Test setinde 1 düzeltme (test-c00048) |

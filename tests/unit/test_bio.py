@@ -35,7 +35,7 @@ def test_lenient_decoding_and_trim() -> None:
     offs = [(0, 3), (3, 4), (5, 9)]
     tags = [TAG2ID["I-KISI"], TAG2ID["I-KISI"], TAG2ID["B-ADRES"]]
     sp = trim("Ali, Muğla", spans_from_tags(offs, tags, [0.9, 0.7, 0.5]))
-    assert [(s["start"], s["end"], s["label"]) for s in sp] == [(0, 3, "KISI"), (5, 9, "ADRES")]
+    assert [(s["start"], s["end"], s["label"]) for s in sp] == [(0, 3, "KISI"), (5, 10, "ADRES")]
     assert abs(sp[0]["score"] - 0.8) < 1e-9
 
 
@@ -76,3 +76,17 @@ def test_split_keeps_template_copies_together() -> None:
     train, val = split_by_template(recs, 0.2, seed=0)
     assert len(train) + len(val) == 150 and len(val) == 30
     assert not {group_key(r) for r in train} & {group_key(r) for r in val}
+
+
+def test_trim_expands_to_word_and_strips_punct() -> None:
+    text = "hasta hêvî layla soylu, adres: , Fatih mah. 12"
+    spans = [{"start": 6, "end": 7, "label": "KISI"}, {"start": 30, "end": 46, "label": "ADRES"}]
+    got = [(text[s["start"] : s["end"]], s["label"]) for s in trim(text, spans)]
+    assert got == [("hêvî", "KISI"), ("Fatih mah. 12", "ADRES")]
+
+
+def test_trim_keeps_apostrophe_suffix_out_and_merges() -> None:
+    text = "Kepez Belediyesi'ne gittim"
+    spans = [{"start": 0, "end": 7, "label": "KURUM"}, {"start": 6, "end": 16, "label": "KURUM"}]
+    got = trim(text, spans)
+    assert [(s["start"], s["end"]) for s in got] == [(0, 16)]

@@ -194,7 +194,7 @@ def person_parts(
         gender = rng.choice(["m", "f"])
     pool = first_names(split, gender)
     first = rng.choice(pool)
-    if rng.random() < 0.08:
+    if rng.random() < 0.12:
         second = rng.choice(pool)
         if second != first:
             first = f"{first} {second}"
@@ -219,16 +219,28 @@ ORG_BY_KIND = {
                 "Kepez Devlet Hastanesi"],
     "kargo": ["Yurtiçi Kargo", "Aras Kargo", "MNG Kargo", "PTT Kargo", "Sürat Kargo",
               "Atlas Lojistik", "Pusula Kurye"],
-    "kamu": ["SGK", "Kepez Belediyesi", "Muratpaşa Vergi Dairesi", "Antalya Nüfus Müdürlüğü",
-             "Çankaya Belediyesi", "İŞKUR", "Tapu Müdürlüğü"],
+    "kamu": ["SGK", "Konyaaltı Belediyesi", "Muratpaşa Vergi Dairesi", "Antalya Nüfus Müdürlüğü",
+             "Çankaya Belediyesi", "İŞKUR", "Ankara Tapu Müdürlüğü", "Sağlık Bakanlığı",
+             "Antalya Valiliği", "Esenyurt Kaymakamlığı", "Göç İdaresi Başkanlığı"],
     "telekom": ["Türk Telekom", "Turkcell", "Vodafone", "Mavi Net İnternet", "Zirve Fiber"],
     "sigorta": ["Anadolu Sigorta", "Güven Sigorta", "Doruk Sigorta A.Ş.", "Bereket Hayat Sigorta"],
+    "yargi": ["Yargıtay 12. Ceza Dairesi", "Yargıtay 9. Hukuk Dairesi", "Danıştay 5. Daire",
+              "Anayasa Mahkemesi", "Antalya 3. Asliye Hukuk Mahkemesi", "Ankara 2. İş Mahkemesi",
+              "İzmir Bölge Adliye Mahkemesi", "Kadıköy 1. Sulh Ceza Hakimliği",
+              "Bursa Cumhuriyet Başsavcılığı", "Kepez İcra Dairesi"],
+    "egitim": ["Atatürk Anadolu Lisesi", "Mehmet Akif Ersoy Ortaokulu", "Fatih Sultan Mehmet İlkokulu",
+               "Cumhuriyet Fen Lisesi", "Gazi Osman Paşa Ortaokulu", "Karamanoğlu Mehmetbey Üniversitesi",
+               "Akdeniz Üniversitesi", "Yunus Emre Mesleki ve Teknik Anadolu Lisesi",
+               "Necip Fazıl Kısakürek Anadolu Lisesi", "Toros Koleji"],
+    "sistem": ["e-Devlet", "e-Nabız", "UYAP", "GİB İnteraktif Vergi Dairesi", "e-Okul", "ALO 170"],
+    "market": ["Çınar Market", "Akdeniz Market", "Bereket Fırını", "Gül Eczanesi", "Umut Kırtasiye",
+               "Deniz Optik", "Barış Kuaför", "Ege Pastanesi", "Hamza Usta Kebap"],
 }  # fmt: skip
 ORG_KINDS = ("sirket", *ORG_BY_KIND)
 
 
 def organization(rng: random.Random, kind: str | None = None) -> str:
-    """kind: sirket, banka, hastane, kargo, kamu, telekom, sigorta (None = any)."""
+    """kind: sirket or a key of ORG_BY_KIND (None = any)."""
     if kind is None:
         kind = rng.choice(ORG_KINDS)
     if kind != "sirket":

@@ -36,7 +36,7 @@ from trpii.dataset import fake
 from trpii.dataset.harmony import harmonize
 from trpii.dataset.names import FEMALE_HITAP, FEMALE_PRE, MALE_HITAP, MALE_PRE
 
-PROMPT_VERSION = "gen-v2"
+PROMPT_VERSION = "gen-v3"
 
 DOMAINS = {
     "musteri_destek": "bir şirketin müşteri hizmetlerine yazılan destek mesajı",
@@ -64,11 +64,11 @@ TRAPS = [
     "saat veya tarih (doğum tarihi olmayan)",
     "yazılım sürüm numarası",
     "tek başına cadde, sokak veya meydan adı",
-    "kişi adı içeren yer adı (dağ, köprü, park, okul, hastane adı)",
+    "kişi adı içeren dağ, köprü, park veya meydan adı",
     "tek başına il veya ilçe adı",
     "ürün kodu, model numarası veya seri numarası",
-    "kişi adı içeren marka veya şirket adı",
-    "tarihi kişi, sanatçı veya sporcu adı",
+    "kurumun türünü belirten genel ifade (belediye, nüfus müdürlüğü, hastane, bankanız)",
+    "ürün veya marka adı (kurum değil, ürün olarak geçen)",
     "ad olarak da kullanılan sıradan kelimeler (umut, deniz, barış, gül) cümle içinde normal anlamıyla",
     "11 haneli ama kimlik numarası olmayan bir sayı (ör. abone numarası)",
 ]
@@ -90,13 +90,19 @@ KURALLAR (çok önemli):
    sadece soyadı için {{KISI_1.soyad}} yaz. Örnek: "{{KISI_1.ad}} Bey", "Sayın {{KISI_1}}".
 3. Unvan ve hitaplar (Sayın, Dr., Bey, Hanım) ve "TC:", "Tel:" gibi etiketler yer tutucunun DIŞINDA kalsın.
 4. Kurum türünü belirt: {{KURUM_1.banka}}, {{KURUM_1.hastane}}, {{KURUM_1.kargo}}, {{KURUM_1.kamu}},
-   {{KURUM_1.telekom}}, {{KURUM_1.sigorta}} veya {{KURUM_1.sirket}}.
+   {{KURUM_1.telekom}}, {{KURUM_1.sigorta}}, {{KURUM_1.yargi}}, {{KURUM_1.egitim}},
+   {{KURUM_1.sistem}} (e-Devlet, UYAP gibi kamu sistemleri), {{KURUM_1.market}} veya {{KURUM_1.sirket}}.
    Kişi ve kurum yer tutucularına ek getirebilirsin: {{KISI_1}}'e, {{KURUM_1}}'dan. Sayı içeren yer tutuculara
    (TCKN, IBAN, TELEFON, KART, VKN, PLAKA, IP, PASAPORT) EK GETİRME.
 5. Metinlerin yaklaşık üçte birine kişisel veri OLMAYAN ama kişisel veriye benzeyen tuzaklar koy ve bunları
    doğrudan yaz (yer tutucu kullanma). Bu çağrıda şu tuzak türlerini kullan: {traps}.
    Tuzaklarda kendi özgün değerlerini uydur; her metinde farklı olsun.
 6. Metinlerin bir kısmında hiç kişisel veri olmasın.
+7. Tanınmış kişiler (tarihi kişi, yazar, sanatçı, sporcu) de kişi adıdır ve etiketlenir: bunları
+   [[KISI|kamu:Ad Soyad]] biçiminde yaz, ör. "[[KISI|kamu:Orhan Pamuk]]'un romanı". Bunu birkaç metinde kullan.
+8. Adı belli tek bir kurum (Yargıtay dairesi, mahkeme, okul, belediye, şirket) kurumdur: yer tutucu kullan.
+   İçinde kişi adı geçse de ({{KURUM_1.egitim}} = "Atatürk Anadolu Lisesi" gibi) tamamı KURUM'dur.
+   "belediye", "nüfus müdürlüğü" gibi genel tür ifadeleri ise kurum değildir, düz yaz.
 
 ÇIKTI: Sadece JSON dizisi döndür, başka hiçbir şey yazma:
 [{{"text": "..."}}, {{"text": "..."}}]
@@ -374,7 +380,7 @@ def _one_call(
                     "source": f"{call.__name__}+{PROMPT_VERSION}",
                     "template": item["text"],
                     "needs_review": split != "train",
-                    "guideline_version": "1.1",
+                    "guideline_version": "1.2",
                 },
             }
         )

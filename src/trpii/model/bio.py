@@ -85,14 +85,38 @@ def spans_from_tags(
 
 
 def trim(text: str, spans: list[dict[str, Any]]) -> list[dict[str, Any]]:
-    """Drop surrounding whitespace and trailing punctuation the tokenizer pulled in."""
+    """Clean span edges: expand a span that starts or ends inside a word to the whole
+    word (a name tokenized as 'h' + '##êvî' must not leave 'êvî' unmasked), then drop
+    surrounding whitespace and punctuation. Apostrophe suffixes stay outside."""
+
+    def word(ch: str) -> bool:
+        return ch.isalnum()
+
     out = []
     for s in spans:
         a, b = s["start"], s["end"]
-        while a < b and text[a].isspace():
+        while a < b and (text[a].isspace() or text[a] in ",;:.!?"):
             a += 1
         while b > a and (text[b - 1].isspace() or text[b - 1] in ",;:"):
             b -= 1
+        if a < b and word(text[a]):
+            while a > 0 and word(text[a - 1]):
+                a -= 1
+        if a < b and word(text[b - 1]):
+            while b < len(text) and word(text[b]):
+                b += 1
         if a < b:
             out.append({**s, "start": a, "end": b})
+    return _merge(out)
+
+
+def _merge(spans: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """Expansion can make neighbours overlap: merge same-label overlaps, else keep the first."""
+    out: list[dict[str, Any]] = []
+    for s in sorted(spans, key=lambda x: (x["start"], -x["end"])):
+        if out and s["start"] < out[-1]["end"]:
+            if s["label"] == out[-1]["label"]:
+                out[-1]["end"] = max(out[-1]["end"], s["end"])
+            continue
+        out.append(dict(s))
     return out

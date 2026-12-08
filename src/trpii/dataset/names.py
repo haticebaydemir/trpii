@@ -13,6 +13,7 @@ MALE = [
     "Muzaffer", "Rüştü", "Fikret", "Şevket", "Nusret", "Kâzım", "Haydar", "Dursun", "Bekir", "Abdülkadir",
     # Kurdish-origin
     "Rojhat", "Şiyar", "Rênas", "Serhat", "Welat", "Azad", "Berzan", "Diyar", "Hejar", "Zana",
+    "Rêber", "Zinar", "Ciwan", "Agirî", "Bawer", "Dîyar", "Şêrzad", "Kawa", "Rûbar", "Bêwar",
     # Arabic-origin / religious
     "Abdurrahman", "Ubeydullah", "Muhammed", "Muhammed Emin", "Enver", "Hamza", "Bilal", "Talha", "Zübeyir",
     # Laz / Circassian / regional
@@ -31,6 +32,7 @@ FEMALE = [
     "Naciye", "Münevver", "Feride", "Şükriye", "Nebahat", "Saniye", "Pakize", "Hürmüz", "Nazlıcan", "Gülsüm",
     # Kurdish-origin
     "Berfin", "Rojda", "Delal", "Zelal", "Helin", "Dilan", "Rojin", "Berivan", "Hêvî", "Nazê", "Ruken",
+    "Hêlîn", "Rojîn", "Zîlan", "Jîyan", "Bêrîvan", "Şîlan", "Nûjiyan", "Dîlan", "Gulîstan", "Jînda",
     # Arabic-origin / religious
     "Rukiye", "Hüsna", "Sümeyye", "Şeyma", "Rabia", "Hümeyra", "Esma", "Zübeyde", "Havva",
     # foreign

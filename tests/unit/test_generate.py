@@ -203,3 +203,17 @@ def test_run_parallel_and_failure_stop(tmp_path, monkeypatch) -> None:
         max_consecutive_failures=3,
     )
     assert written == 0 and failed < 100 * 2
+
+
+def test_new_org_kinds_and_kamu_literal() -> None:
+    import random as _r
+
+    from trpii.dataset.generate import fill
+
+    f = fill("[[KISI|kamu:Orhan Pamuk]]'un kitabını {KURUM_1.egitim}'ne bağışladım.", _r.Random(3))
+    labels = sorted((s["label"], bool(s["attrs"].get("kamu"))) for s in f.spans)
+    assert labels == [("KISI", True), ("KURUM", False)]
+    assert f.text.startswith("Orhan Pamuk'un")
+    for kind in ("yargi", "egitim", "sistem", "market"):
+        f = fill(f"{{KURUM_1.{kind}}} ile ilgili.", _r.Random(1))
+        assert f.spans[0]["label"] == "KURUM"
