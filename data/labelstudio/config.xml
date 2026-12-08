@@ -1,0 +1,26 @@
+<View>
+  <Header value="Rehber: data/ANNOTATION_GUIDELINES.md (v1.0)"/>
+  <Labels name="label" toName="text">
+    <Label value="TCKN" background="#e53935" hotkey="1"/>
+    <Label value="VKN" background="#d81b60" hotkey="2"/>
+    <Label value="IBAN" background="#8e24aa" hotkey="3"/>
+    <Label value="TELEFON" background="#5e35b1" hotkey="4"/>
+    <Label value="KART" background="#3949ab" hotkey="5"/>
+    <Label value="EPOSTA" background="#1e88e5" hotkey="6"/>
+    <Label value="PLAKA" background="#039be5" hotkey="7"/>
+    <Label value="IP" background="#00acc1" hotkey="8"/>
+    <Label value="DOGUM_TARIHI" background="#00897b" hotkey="9"/>
+    <Label value="PASAPORT" background="#43a047" hotkey="0"/>
+    <Label value="KISI" background="#fdd835" hotkey="q"/>
+    <Label value="ADRES" background="#fb8c00" hotkey="w"/>
+    <Label value="KURUM" background="#6d4c41" hotkey="e"/>
+    <Label value="OZEL" background="#757575" hotkey="r"/>
+  </Labels>
+  <Text name="text" value="$text" granularity="symbol"/>
+  <Choices name="attrs" toName="text" perRegion="true" choice="multiple" showInline="true">
+    <Choice value="gecersiz"/>
+    <Choice value="kamu"/>
+    <Choice value="belirsiz"/>
+    <Choice value="kismi"/>
+  </Choices>
+</View>
