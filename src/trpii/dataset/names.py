@@ -1,6 +1,6 @@
 """Name pools for synthetic data. Deliberately broad: common, old-fashioned, rare,
 Kurdish-, Arabic-, Laz/Circassian-origin and foreign names, plus surnames that are
-also common nouns (Umut, Deniz, Ocak, Kalkan) to make detection harder."""
+also common nouns (Umut, Deniz, Ocak, Bayram) to make detection harder."""
 
 MALE = [
     # common
@@ -48,7 +48,7 @@ SURNAMES = [
     "Işık", "Kaplan", "Avcı", "Sarı", "Tekin", "Taş", "Köse", "Yüksel", "Ateş", "Aksoy",
     "Tunç", "Baydar", "Karakaş", "Eryılmaz", "Gündoğdu", "Karagöz", "Sarıkaya", "Ekinci", "Akgül", "Altıntaş",
     "Uysal", "Erdem", "Gök", "Kahraman", "Ertürk", "Oğuz", "Bilgin", "Durmaz", "Sevim", "Akbulut",
-    "Zengin", "Çiçek", "Umut", "Deniz", "Toprak", "Ocak", "Kalkan", "Bayram", "Temel", "Barış",
+    "Zengin", "Çiçek", "Umut", "Deniz", "Toprak", "Ocak", "Bayram", "Temel", "Barış",
     "Karadeniz", "Akdeniz", "Kocaman", "Uçar", "Börekçi", "Kavukçu", "Demirci", "Kalaycı", "Bakırcı", "Terzi",
     "Hacıoğlu", "Kocabaş", "Topal", "Çolak", "Kör", "Uzun", "Kısa", "Esmer", "Ak", "Al",
     "Kurtuluş", "Savaş", "Zafer", "Sönmez", "Tümer", "Bayraktar", "Sancak", "Tepe", "Dağ", "Ova",
