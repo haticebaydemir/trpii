@@ -1,0 +1,130 @@
+"""Filter LLM-generated records and re-fill their templates with new fake values.
+
+Filtering drops records whose *template* already contains PII written literally
+(the LLM ignored the placeholder rule), because such PII would be in the text
+without a label. Re-filling reuses each kept template with fresh names, numbers
+and styles: no LLM call, exact labels.
+
+    python -m trpii.dataset.clean data/generated/train_raw*.jsonl \\
+        --out data/generated/train_clean.jsonl --refill 4
+"""
+
+from __future__ import annotations
+
+import argparse
+import itertools
+import json
+import random
+import re
+import sys
+from collections import Counter
+from pathlib import Path
+from typing import Any
+
+from trpii.dataset import names
+from trpii.dataset.generate import LIT_RE, PH_RE, FillError, fill
+from trpii.detect import detect
+
+_FIRST = set(names.MALE) | set(names.FEMALE)
+_LAST = set(names.SURNAMES)
+_HITAP = ("Bey", "Hanım", "Hoca", "Abla", "Abi", "Ağabey")
+_TOKEN = re.compile(r"[A-ZÇĞİÖŞÜ][a-zçğıöşü]+")
+
+
+def _strip_placeholders(template: str) -> str:
+    t = LIT_RE.sub(" X ", template)
+    return PH_RE.sub(" X ", t)
+
+
+def problems(template: str) -> list[str]:
+    """Reasons a template is unusable; empty list means keep."""
+    out: list[str] = []
+    bare = _strip_placeholders(template)
+    for sp in detect(bare):
+        out.append(f"literal {sp.label}: {bare[sp.start : sp.end]!r}")
+    toks = [(m.group(), m.end()) for m in _TOKEN.finditer(bare)]
+    for (a, _), (b, _) in itertools.pairwise(toks):
+        if a in _FIRST and (b in _LAST or b in _HITAP):
+            out.append(f"literal name: {a} {b}")
+    if "{" in bare or "}" in bare:
+        out.append("broken placeholder")
+    return out
+
+
+def clean(
+    records: list[dict[str, Any]], refill: int = 0, seed: int = 0
+) -> tuple[list[dict[str, Any]], Counter[str]]:
+    rng = random.Random(seed)
+    stats: Counter[str] = Counter()
+    seen: set[str] = set()
+    out: list[dict[str, Any]] = []
+    for r in records:
+        meta = r.get("meta", {})
+        tpl = meta.get("template")
+        if not isinstance(tpl, str):
+            stats["no_template"] += 1
+            continue
+        key = re.sub(r"\s+", " ", tpl.strip().lower())
+        if key in seen:
+            stats["duplicate"] += 1
+            continue
+        seen.add(key)
+        if len(tpl.strip()) < 15:
+            stats["too_short"] += 1
+            continue
+        if problems(tpl):
+            stats["literal_pii"] += 1
+            continue
+        stats["kept"] += 1
+        out.append(r)
+        split = meta.get("split", "train")
+        for k in range(1, refill + 1):
+            style = meta.get("style")
+            try:
+                f = fill(tpl, rng, split, style)
+            except FillError:
+                stats["refill_error"] += 1
+                continue
+            out.append(
+                {
+                    "id": f"{r['id']}-r{k}",
+                    "text": f.text,
+                    "spans": f.spans,
+                    "meta": {**meta, "refill": k},
+                }
+            )
+            stats["refilled"] += 1
+    return out, stats
+
+
+def main(argv: list[str] | None = None) -> int:
+    ap = argparse.ArgumentParser(description="trpii: üretilen veriyi temizle ve yeniden doldur")
+    ap.add_argument("inputs", nargs="+", type=Path)
+    ap.add_argument("--out", type=Path, required=True)
+    ap.add_argument("--refill", type=int, default=0, help="şablon başına ek doldurma sayısı")
+    ap.add_argument("--seed", type=int, default=0)
+    ap.add_argument("--show", type=int, default=5, help="elenen örneklerden kaç tanesi gösterilsin")
+    a = ap.parse_args(argv)
+    records: list[dict[str, Any]] = []
+    for p in a.inputs:
+        with p.open(encoding="utf-8") as f:
+            records += [json.loads(line) for line in f if line.strip()]
+    shown = 0
+    for r in records:
+        tpl = r.get("meta", {}).get("template", "")
+        why = problems(tpl) if isinstance(tpl, str) else []
+        if why and shown < a.show:
+            print(f"ELENDİ {r['id']}: {'; '.join(why)}")
+            shown += 1
+    out, stats = clean(records, a.refill, a.seed)
+    a.out.parent.mkdir(parents=True, exist_ok=True)
+    with a.out.open("w", encoding="utf-8") as f:
+        for r in out:
+            f.write(json.dumps(r, ensure_ascii=False) + "\n")
+    print(f"girdi {len(records)} · " + " · ".join(f"{k} {v}" for k, v in sorted(stats.items())))
+    print(f"çıktı {len(out)} örnek → {a.out}")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

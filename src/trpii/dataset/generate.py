@@ -26,7 +26,9 @@ import shutil
 import subprocess
 import sys
 import urllib.request
+from concurrent.futures import FIRST_COMPLETED, Future, ThreadPoolExecutor, wait
 from dataclasses import dataclass, field
+from datetime import datetime, timedelta
 from pathlib import Path
 from typing import Any
 
@@ -272,14 +274,28 @@ def _apply_literals(text: str, spans: list[dict[str, Any]]) -> tuple[str, list[d
 
 
 def _extract_json_array(raw: str) -> list[dict[str, Any]]:
+    """Tolerant parse: first JSON array in the output; extra text after it is ignored.
+    Falls back to one JSON object per line (JSON Lines)."""
     raw = raw.strip()
     raw = re.sub(r"^```(?:json)?\s*|\s*```$", "", raw)
-    start, end = raw.find("["), raw.rfind("]")
-    if start < 0 or end < 0:
-        raise ValueError("no JSON array in model output")
-    data = json.loads(raw[start : end + 1])
+    start = raw.find("[")
+    data: Any = None
+    if start >= 0:
+        try:
+            data, _ = json.JSONDecoder().raw_decode(raw[start:])
+        except json.JSONDecodeError:
+            data = None
     if not isinstance(data, list):
-        raise ValueError("model output is not a list")
+        data = []
+        for line in raw.splitlines():
+            line = line.strip().rstrip(",")
+            if line.startswith("{"):
+                try:
+                    data.append(json.loads(line))
+                except json.JSONDecodeError:
+                    continue
+    if not data:
+        raise ValueError("no JSON array in model output")
     return [d for d in data if isinstance(d, dict) and isinstance(d.get("text"), str)]
 
 
@@ -330,65 +346,135 @@ BACKENDS = {"claude-cli": call_claude_cli, "openai": call_openai}
 # ------------------------------------------------------------------------ main
 
 
+def _one_call(
+    call: Any, split: str, seed: int, idx: int, per_call: int
+) -> tuple[str, str, list[dict[str, Any]], list[str]]:
+    """One LLM call -> (domain, style, filled records, errors). Own RNG per call: thread-safe."""
+    rng = random.Random(seed * 1_000_003 + idx)
+    domain = rng.choice(sorted(DOMAINS))
+    style = rng.choice(sorted(STYLES))
+    items = _extract_json_array(call(build_prompt(domain, style, per_call, rng)))
+    recs, errs = [], []
+    for j, item in enumerate(items):
+        try:
+            filled = fill(item["text"], rng, split, style)
+        except FillError as e:
+            errs.append(str(e))
+            continue
+        recs.append(
+            {
+                "id": f"{split}-{seed}-{idx:05d}-{j:02d}",
+                "text": filled.text,
+                "spans": filled.spans,
+                "meta": {
+                    "split": split,
+                    "subset": "gercekci",
+                    "domain": domain,
+                    "style": style,
+                    "source": f"{call.__name__}+{PROMPT_VERSION}",
+                    "template": item["text"],
+                    "needs_review": split != "train",
+                    "guideline_version": "1.1",
+                },
+            }
+        )
+    return domain, style, recs, errs
+
+
 def run(
-    backend: str, calls: int, per_call: int, split: str, seed: int, out: Path, start_id: int = 0
+    backend: str,
+    calls: int,
+    per_call: int,
+    split: str,
+    seed: int,
+    out: Path,
+    workers: int = 1,
+    until: datetime | None = None,
+    max_consecutive_failures: int = 5,
 ) -> tuple[int, int]:
-    rng = random.Random(seed)
+    """Run up to `calls` LLM calls with `workers` in parallel, stop at `until`.
+
+    Stops early after `max_consecutive_failures` failed calls in a row (usually a
+    usage limit). Records are appended as soon as each call finishes, so an
+    interrupted run keeps everything produced so far.
+    """
     call = BACKENDS[backend]
-    written = failed = 0
     out.parent.mkdir(parents=True, exist_ok=True)
-    with out.open("a", encoding="utf-8") as f:
-        for c in range(calls):
-            domain = rng.choice(sorted(DOMAINS))
-            style = rng.choice(sorted(STYLES))
-            prompt = build_prompt(domain, style, per_call, rng)
-            try:
-                items = _extract_json_array(call(prompt))
-            except Exception as e:
-                print(f"[{c + 1}/{calls}] çağrı başarısız: {e}", file=sys.stderr)
-                failed += per_call
-                continue
-            for item in items:
+    written = failed = consecutive = done = 0
+    next_idx = 0
+    stop = False
+    with out.open("a", encoding="utf-8") as f, ThreadPoolExecutor(max_workers=workers) as ex:
+        pending: set[Future[tuple[str, str, list[dict[str, Any]], list[str]]]] = set()
+
+        def submit() -> None:
+            nonlocal next_idx
+            while (
+                not stop
+                and len(pending) < workers
+                and next_idx < calls
+                and (until is None or datetime.now() < until)
+            ):
+                pending.add(ex.submit(_one_call, call, split, seed, next_idx, per_call))
+                next_idx += 1
+
+        submit()
+        while pending:
+            finished, _ = wait(pending, return_when=FIRST_COMPLETED)
+            for fut in finished:
+                pending.discard(fut)
+                done += 1
                 try:
-                    filled = fill(item["text"], rng, split, style)
-                except FillError as e:
-                    print(f"  atlandı: {e}", file=sys.stderr)
-                    failed += 1
+                    domain, style, recs, errs = fut.result()
+                except Exception as e:
+                    failed += per_call
+                    consecutive += 1
+                    print(
+                        f"[{done}] çağrı başarısız ({consecutive} üst üste): {str(e)[:200]}",
+                        file=sys.stderr,
+                    )
+                    if consecutive >= max_consecutive_failures:
+                        print(
+                            "Üst üste çok fazla hata: muhtemelen kullanım limiti doldu. Duruluyor."
+                        )
+                        stop = True
                     continue
-                rec = {
-                    "id": f"{split}-{start_id + written:06d}",
-                    "text": filled.text,
-                    "spans": filled.spans,
-                    "meta": {
-                        "split": split,
-                        "subset": "gercekci",
-                        "domain": domain,
-                        "style": style,
-                        "source": f"{backend}+{PROMPT_VERSION}",
-                        "template": item["text"],
-                        "needs_review": True,
-                        "guideline_version": "1.0",
-                    },
-                }
-                f.write(json.dumps(rec, ensure_ascii=False) + "\n")
-                written += 1
-            print(f"[{c + 1}/{calls}] {domain}/{style}: {len(items)} metin")
+                consecutive = 0
+                for r in recs:
+                    f.write(json.dumps(r, ensure_ascii=False) + "\n")
+                f.flush()
+                written += len(recs)
+                failed += len(errs)
+                left = (
+                    f" · bitişe {int((until - datetime.now()).total_seconds() // 60)} dk"
+                    if until
+                    else ""
+                )
+                print(f"[{done}] {domain}/{style}: {len(recs)} örnek · toplam {written}{left}")
+            submit()
     return written, failed
+
+
+def _parse_until(s: str) -> datetime:
+    hh, mm = (int(x) for x in s.split(":"))
+    t = datetime.now().replace(hour=hh, minute=mm, second=0, microsecond=0)
+    return t if t > datetime.now() else t + timedelta(days=1)
 
 
 def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(description="trpii sentetik veri üretimi")
     ap.add_argument("--backend", choices=sorted(BACKENDS), required=True)
-    ap.add_argument("--calls", type=int, default=1, help="LLM çağrı sayısı")
+    ap.add_argument("--calls", type=int, default=1, help="en fazla LLM çağrısı")
     ap.add_argument("--per-call", type=int, default=10, help="çağrı başına metin")
     ap.add_argument("--split", choices=["train", "dev", "test"], default="test")
     ap.add_argument("--seed", type=int, default=None, help="boş bırakılırsa benzersiz seed seçilir")
+    ap.add_argument("--workers", type=int, default=1, help="aynı anda kaç çağrı")
+    ap.add_argument("--until", type=str, default=None, help="bu saatte yeni çağrı başlatma (SS:DD)")
     ap.add_argument("--out", type=Path, required=True)
     a = ap.parse_args(argv)
-    start = sum(1 for _ in a.out.open(encoding="utf-8")) if a.out.exists() else 0
     seed = a.seed if a.seed is not None else random.SystemRandom().randrange(2**31)
-    print(f"seed: {seed}")
-    written, failed = run(a.backend, a.calls, a.per_call, a.split, seed, a.out, start)
+    until = _parse_until(a.until) if a.until else None
+    print(f"seed: {seed}" + (f" · bitiş: {until:%H:%M}" if until else ""))
+    written, failed = run(a.backend, a.calls, a.per_call, a.split, seed, a.out, a.workers, until)
     print(f"{written} örnek yazıldı ({a.out}), {failed} başarısız")
     return 0 if written else 1
 

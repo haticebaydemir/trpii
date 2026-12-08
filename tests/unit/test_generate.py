@@ -166,3 +166,40 @@ def test_labelstudio_attrs_roundtrip() -> None:
         {"gecersiz": True},
         {"kamu": True, "belirsiz": True},
     ]
+
+
+def test_run_parallel_and_failure_stop(tmp_path, monkeypatch) -> None:
+    import json as _json
+
+    from trpii.dataset import generate as g
+
+    def fake_ok(prompt: str) -> str:
+        return _json.dumps(
+            [{"text": "Ben {KISI_1}, tel {TELEFON_1}."}, {"text": "Kişisel veri yok."}]
+        )
+
+    fake_ok.__name__ = "fake"
+    monkeypatch.setitem(g.BACKENDS, "fake", fake_ok)
+    out = tmp_path / "o.jsonl"
+    written, failed = g.run("fake", calls=12, per_call=2, split="train", seed=1, out=out, workers=4)
+    lines = out.read_text(encoding="utf-8").splitlines()
+    assert written == 24 == len(lines) and failed == 0
+    ids = [_json.loads(x)["id"] for x in lines]
+    assert len(set(ids)) == 24
+
+    def fake_bad(prompt: str) -> str:
+        raise RuntimeError("usage limit")
+
+    fake_bad.__name__ = "bad"
+    monkeypatch.setitem(g.BACKENDS, "bad", fake_bad)
+    written, failed = g.run(
+        "bad",
+        calls=100,
+        per_call=2,
+        split="train",
+        seed=2,
+        out=out,
+        workers=2,
+        max_consecutive_failures=3,
+    )
+    assert written == 0 and failed < 100 * 2
