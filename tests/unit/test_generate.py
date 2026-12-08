@@ -62,7 +62,7 @@ def test_extract_json_array() -> None:
 
 
 def test_prompt_mentions_types() -> None:
-    p = build_prompt("banka", "resmi", 5)
+    p = build_prompt("banka", "resmi", 5, random.Random(0))
     assert "{KISI_1}" in p and "5 farklı metin" in p
 
 
@@ -77,3 +77,43 @@ def test_labelstudio_roundtrip() -> None:
     assert [(s["start"], s["end"], s["label"]) for s in back["spans"]] == [
         (s["start"], s["end"], s["label"]) for s in f.spans
     ]
+
+
+def test_gender_from_hitap() -> None:
+    from trpii.dataset.names import FEMALE, MALE, UNISEX
+
+    for seed in range(100):
+        tpl = [
+            "{KISI_1.ad} Bey geldi, {KISI_2} Hanım'a ilettik.",
+            "{KISI_1.ad} bey geldi, {KISI_2} hanima ilettik.",
+        ]
+        f = fill(tpl[seed % 2], random.Random(seed), "test")
+        m = f.text[f.spans[0]["start"] : f.spans[0]["end"]]
+        w = f.text[f.spans[1]["start"] : f.spans[1]["end"]].rsplit(" ", 1)[0]
+        assert all(p in MALE + UNISEX for p in m.split(" ")), m
+        assert all(p in FEMALE + UNISEX for p in w.split(" ")), w
+
+
+def test_style_transforms() -> None:
+    for seed in range(30):
+        f = fill("{KISI_1} {ADRES_1}", random.Random(seed), "test", style="ascii")
+        assert not set(f.text) & set("çğıöşüÇĞİÖŞÜ"), f.text
+        g = fill("{KISI_1}'e", random.Random(seed), "test", style="kucuk_harf")
+        assert g.text == g.text.lower()
+
+
+def test_email_from_person() -> None:
+    hits = 0
+    for seed in range(50):
+        f = fill("{KISI_1}: {EPOSTA_1}", random.Random(seed), "test")
+        name = f.text[f.spans[0]["start"] : f.spans[0]["end"]].split()[0]
+        mail = f.text[f.spans[1]["start"] : f.spans[1]["end"]]
+        tr = str.maketrans("çğıöşüÇĞİÖŞÜ", "cgiosuCGIOSU")
+        hits += name.translate(tr).lower()[:3] in mail
+    assert hits > 25
+
+
+def test_prompt_traps_vary() -> None:
+    a = build_prompt("banka", "resmi", 5, random.Random(1))
+    b = build_prompt("banka", "resmi", 5, random.Random(2))
+    assert a != b

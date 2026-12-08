@@ -31,8 +31,9 @@ from typing import Any
 
 from trpii.dataset import fake
 from trpii.dataset.harmony import harmonize
+from trpii.dataset.names import FEMALE_HITAP, MALE_HITAP
 
-PROMPT_VERSION = "gen-v1"
+PROMPT_VERSION = "gen-v2"
 
 DOMAINS = {
     "musteri_destek": "bir şirketin müşteri hizmetlerine yazılan destek mesajı",
@@ -54,6 +55,20 @@ STYLES = {
     "hatali": "aceleyle yazılmış, birkaç yazım hatası içeren",
     "kisa": "çok kısa, tek veya iki cümlelik",
 }
+TRAPS = [
+    "sipariş, kargo takip veya fatura numarası",
+    "fiyat veya para tutarı",
+    "saat veya tarih (doğum tarihi olmayan)",
+    "yazılım sürüm numarası",
+    "tek başına cadde, sokak veya meydan adı",
+    "kişi adı içeren yer adı (dağ, köprü, park, okul, hastane adı)",
+    "tek başına il veya ilçe adı",
+    "ürün kodu, model numarası veya seri numarası",
+    "kişi adı içeren marka veya şirket adı",
+    "tarihi kişi, sanatçı veya sporcu adı",
+    "ad olarak da kullanılan sıradan kelimeler (umut, deniz, barış, gül) cümle içinde normal anlamıyla",
+    "11 haneli ama kimlik numarası olmayan bir sayı (ör. abone numarası)",
+]
 PLACEHOLDER_TYPES = ["KISI", "TCKN", "VKN", "IBAN", "TELEFON", "KART", "EPOSTA", "PLAKA",
                      "IP", "DOGUM_TARIHI", "PASAPORT", "ADRES", "KURUM"]  # fmt: skip
 
@@ -74,8 +89,8 @@ KURALLAR (çok önemli):
 4. Kişi ve kurum yer tutucularına ek getirebilirsin: {{KISI_1}}'e, {{KURUM_1}}'dan. Sayı içeren yer tutuculara
    (TCKN, IBAN, TELEFON, KART, VKN, PLAKA, IP, PASAPORT) EK GETİRME.
 5. Metinlerin yaklaşık üçte birine kişisel veri OLMAYAN ama kişisel veriye benzeyen tuzaklar koy ve bunları
-   doğrudan yaz (yer tutucu kullanma): sipariş numarası, fiyat, saat, sürüm numarası, cadde adı tek başına,
-   "Ahmet Dağı" gibi yer adları, il adı tek başına.
+   doğrudan yaz (yer tutucu kullanma). Bu çağrıda şu tuzak türlerini kullan: {traps}.
+   Tuzaklarda kendi özgün değerlerini uydur; her metinde farklı olsun.
 6. Metinlerin bir kısmında hiç kişisel veri olmasın.
 
 ÇIKTI: Sadece JSON dizisi döndür, başka hiçbir şey yazma:
@@ -83,9 +98,14 @@ KURALLAR (çok önemli):
 """
 
 
-def build_prompt(domain: str, style: str, n: int) -> str:
+def build_prompt(domain: str, style: str, n: int, rng: random.Random | None = None) -> str:
+    traps = (rng or random.Random()).sample(TRAPS, 3)
     return PROMPT.format(
-        n=n, domain=DOMAINS[domain], style=STYLES[style], types=", ".join(PLACEHOLDER_TYPES)
+        n=n,
+        domain=DOMAINS[domain],
+        style=STYLES[style],
+        types=", ".join(PLACEHOLDER_TYPES),
+        traps="; ".join(traps),
     )
 
 
@@ -128,8 +148,47 @@ def _value(kind: str, rng: random.Random, split: str) -> Any:
     return gen[kind](rng)
 
 
-def fill(template: str, rng: random.Random, split: str = "train") -> Filled:
+_ASCII = str.maketrans("çğıöşüÇĞİÖŞÜâÂîÎûÛ", "cgiosuCGIOSUaAiIuU")
+_TR_LOWER = str.maketrans("Iİ", "ıi")
+
+
+def styled(value: str, style: str | None) -> str:
+    """Make a fake value match the text's style (lower case, no Turkish characters)."""
+    if style == "ascii":
+        return value.translate(_ASCII)
+    if style == "kucuk_harf":
+        return value.translate(_TR_LOWER).lower()
+    return value
+
+
+_MALE_A = tuple(h.translate(_ASCII) for h in MALE_HITAP)
+_FEMALE_A = tuple(h.translate(_ASCII) for h in FEMALE_HITAP)
+
+
+def _genders(template: str) -> dict[str, str]:
+    """Infer KISI gender from the hitap word that follows it (Bey / Hanım ...)."""
+    out: dict[str, str] = {}
+    for m in re.finditer(
+        r"\{KISI_(\d+)(?:\.(?:ad|soyad))?\}(?:'[^\s]+)?\s+([^\s,.!?;:]+)", template
+    ):
+        w = m.group(2).translate(_TR_LOWER).lower().translate(_ASCII)
+        if w.startswith(_MALE_A):
+            out.setdefault(m.group(1), "m")
+        elif w.startswith(_FEMALE_A):
+            out.setdefault(m.group(1), "f")
+    return out
+
+
+def fill(
+    template: str, rng: random.Random, split: str = "train", style: str | None = None
+) -> Filled:
     values: dict[tuple[str, str], Any] = {}
+    genders = _genders(template)
+    # people first, so an e-mail can be derived from a person in the same text
+    for m in PH_RE.finditer(template):
+        if m.group(1) == "KISI" and ("KISI", m.group(2)) not in values:
+            values[("KISI", m.group(2))] = fake.person_parts(rng, split, genders.get(m.group(2)))
+    people = [v for (k, _), v in values.items() if k == "KISI"]
     out: list[str] = []
     spans: list[dict[str, Any]] = []
     pos = 0
@@ -141,7 +200,10 @@ def fill(template: str, rng: random.Random, split: str = "train") -> Filled:
         pos += len(chunk)
         key = (kind, idx)
         if key not in values:
-            values[key] = _value(kind, rng, split)
+            if kind == "EPOSTA" and people and rng.random() < 0.7:
+                values[key] = fake.email(rng, " ".join(rng.choice(people)))
+            else:
+                values[key] = _value(kind, rng, split)
         v = values[key]
         if kind == "KISI":
             first, last = v
@@ -150,12 +212,13 @@ def fill(template: str, rng: random.Random, split: str = "train") -> Filled:
             if part:
                 raise FillError(f".{part} only allowed on KISI")
             surface = v
+        surface = styled(surface, style) if kind != "EPOSTA" else surface
         label = kind
         spans.append({"start": pos, "end": pos + len(surface), "label": label, "attrs": {}})
         out.append(surface)
         pos += len(surface)
         if suffix:
-            fixed = harmonize(surface, suffix)
+            fixed = styled(harmonize(surface, suffix), style)
             out.append(fixed)
             pos += len(fixed)
         cursor = m.end()
@@ -240,7 +303,7 @@ def run(
         for c in range(calls):
             domain = rng.choice(sorted(DOMAINS))
             style = rng.choice(sorted(STYLES))
-            prompt = build_prompt(domain, style, per_call)
+            prompt = build_prompt(domain, style, per_call, rng)
             try:
                 items = _extract_json_array(call(prompt))
             except Exception as e:
@@ -249,7 +312,7 @@ def run(
                 continue
             for item in items:
                 try:
-                    filled = fill(item["text"], rng, split)
+                    filled = fill(item["text"], rng, split, style)
                 except FillError as e:
                     print(f"  atlandı: {e}", file=sys.stderr)
                     failed += 1

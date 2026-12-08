@@ -13,6 +13,7 @@ import hashlib
 import random
 from dataclasses import dataclass
 
+from trpii.dataset.names import FEMALE, MALE, SURNAMES, UNISEX
 from trpii.detect.rules.checksums import iban_check_digits
 
 # --------------------------------------------------------------------------- IDs
@@ -167,34 +168,7 @@ def birth_date(rng: random.Random) -> str:
 
 # --------------------------------------------------------------------- names
 
-# Pools deliberately mix common, rare/old, Kurdish-, Arabic-origin and foreign names.
-FIRST_NAMES = [
-    # common
-    "Ahmet", "Mehmet", "Mustafa", "Ali", "Hüseyin", "Hasan", "İbrahim", "Emre", "Burak", "Murat",
-    "Ayşe", "Fatma", "Emine", "Zeynep", "Elif", "Merve", "Esra", "Büşra", "Hatice", "Zehra",
-    # rare / old-fashioned
-    "Gülizar", "Nazlıcan", "Hayriye", "Şükrü", "Remzi", "Cemile", "Nurhan", "Feridun", "Saadet",
-    "Ruhsar", "Tevfik", "Müzeyyen", "Hikmet", "Dürdane", "Selahattin", "Behiye", "Rıfat",
-    # Kurdish-origin
-    "Berfin", "Rojda", "Delal", "Rojhat", "Baran", "Zelal", "Şiyar", "Helin", "Rênas", "Dilan",
-    # Arabic-origin, less common in Türkiye
-    "Abdurrahman", "Ubeydullah", "Rukiye", "Hüsna", "Muhammed Emin", "Sümeyye", "Şeyma",
-    # unisex / modern
-    "Deniz", "Umut", "Ilgın", "Ege", "Arda", "Defne", "Toprak", "Ada", "Çağan", "Nehir",
-    # foreign
-    "John", "Maria", "Olga", "Ahmad", "Svetlana", "Daniel", "Yusuf Ali", "Anna",
-]  # fmt: skip
-
-SURNAMES = [
-    "Yılmaz", "Kaya", "Demir", "Şahin", "Çelik", "Yıldız", "Yıldırım", "Öztürk", "Aydın", "Özdemir",
-    "Arslan", "Doğan", "Kılıç", "Aslan", "Çetin", "Kara", "Koç", "Kurt", "Özkan", "Şimşek",
-    "Tunç", "Baydar", "Karakaş", "Eryılmaz", "Gündoğdu", "Karagöz", "Sarıkaya", "Bozkurt",
-    "Ekinci", "Akgül", "Altıntaş", "Uysal", "Erdem", "Gök", "Polat", "Korkmaz",
-    "Zengin", "Ateş", "Bulut", "Toprak", "Güneş", "Çiçek", "Umut", "Deniz",  # also common nouns
-    "Bayram", "Temel", "Keskin", "Aksoy", "Bilgin", "Durmaz", "Ocak", "Kalkan",
-    "Akbulut", "Oğuz", "Ünal", "Ertürk", "Kahraman", "Tekin", "Avcı", "Sevim",
-    "Smith", "Ivanova", "Haddad", "Müller",
-]  # fmt: skip
+FIRST_NAMES = MALE + FEMALE + UNISEX
 
 
 def _in_split(name: str, split: str) -> bool:
@@ -203,19 +177,27 @@ def _in_split(name: str, split: str) -> bool:
     return (h < 2) == (split == "test")
 
 
-def first_names(split: str) -> list[str]:
-    return [n for n in FIRST_NAMES if _in_split(n, split)]
+def first_names(split: str, gender: str | None = None) -> list[str]:
+    pool = {"m": MALE + UNISEX, "f": FEMALE + UNISEX}.get(gender or "", FIRST_NAMES)
+    return [n for n in pool if _in_split(n, split)]
 
 
 def surnames(split: str) -> list[str]:
     return [n for n in SURNAMES if _in_split(n, split)]
 
 
-def person_parts(rng: random.Random, split: str = "train") -> tuple[str, str]:
-    """(first name(s), surname)."""
-    first = rng.choice(first_names(split))
+def person_parts(
+    rng: random.Random, split: str = "train", gender: str | None = None
+) -> tuple[str, str]:
+    """(first name(s), surname). gender: "m", "f" or None (any)."""
+    if gender is None:
+        gender = rng.choice(["m", "f"])
+    pool = first_names(split, gender)
+    first = rng.choice(pool)
     if rng.random() < 0.08:
-        first = f"{first} {rng.choice(first_names(split))}"
+        second = rng.choice(pool)
+        if second != first:
+            first = f"{first} {second}"
     return first, rng.choice(surnames(split))
 
 
@@ -243,7 +225,7 @@ def organization(rng: random.Random) -> str:
 
 
 def email(rng: random.Random, name: str | None = None) -> str:
-    tr = str.maketrans("çğıöşüÇĞİÖŞÜ", "cgiosuCGIOSU")
+    tr = str.maketrans("çğıöşüâêîûÇĞİÖŞÜÂÊÎÛ", "cgiosuaeiuCGIOSUAEIU")
     base = (name or person(rng)).translate(tr).lower().split()
     local = rng.choice(
         [
@@ -272,6 +254,8 @@ IL_ILCE = {
     "Van": ["İpekyolu", "Tuşba"],
     "Eskişehir": ["Odunpazarı", "Tepebaşı"],
 }
+IL_KOD = {"Antalya": 7, "İstanbul": 34, "Ankara": 6, "İzmir": 35, "Bursa": 16, "Diyarbakır": 21,
+          "Trabzon": 61, "Karaman": 70, "Van": 65, "Eskişehir": 26}  # fmt: skip
 MAHALLE_KOK = ["Çiçek", "Yeni", "Cumhuriyet", "Fatih", "Bahçelievler", "Güzeltepe", "Yıldız",
                "Kültür", "Esentepe", "Sanayi", "Barış", "Gülbahar", "Altınova", "Çamlık",
                "Fevzi Çakmak", "Hürriyet", "İnönü", "Zafer"]  # fmt: skip
@@ -300,7 +284,7 @@ def address(rng: random.Random) -> Address:
     no = rng.choice([f"No:{n}", f"No: {n}", f"{n} numara", f"No:{n}/{rng.randint(1, 20)}"])
     daire = rng.choice(["", "", f" D:{rng.randint(1, 30)}", f" Daire {rng.randint(1, 30)}",
                         f" Kat:{rng.randint(1, 12)} D:{rng.randint(1, 30)}"])  # fmt: skip
-    posta = f" {rng.randint(1, 81):02d}{rng.randint(0, 999):03d}" if rng.random() < 0.3 else ""
+    posta = f" {IL_KOD[il]:02d}{rng.randint(0, 999):03d}" if rng.random() < 0.3 else ""
     tail = rng.choice([f"{ilce}/{il}", f"{ilce} / {il}", f"{ilce}, {il}", f"{ilce} {il}"])
     sep = rng.choice([" ", ", "])
     text = f"{mah_s}{sep}{street}{sep}{no}{daire}{posta} {tail}"
