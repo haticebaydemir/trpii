@@ -1,8 +1,9 @@
 """Convert a Label Studio JSON export into trpii JSONL records.
 
-Label Studio (a JavaScript app) reports offsets in UTF-16 code units. Python indexes by
-code point. They differ only after characters outside the BMP (most emoji), so offsets
-are converted and every span is checked against the text it claims to cover.
+Depending on version, Label Studio reports offsets either in code points (as Python does)
+or in UTF-16 code units (as JavaScript does). The two differ only after characters outside
+the BMP (most emoji). Each span is resolved by trying code points first, then UTF-16, and
+is accepted only if the resolved slice equals the text Label Studio says it covers.
 """
 
 from __future__ import annotations
@@ -46,7 +47,9 @@ def convert_task(task: dict[str, Any], guideline_version: str = "1.0") -> dict[s
         if r.get("type") != "labels":
             continue
         v = r["value"]
-        start, end = to_cp[v["start"]], to_cp[v["end"]]
+        start, end = v["start"], v["end"]
+        if text[start:end] != v["text"] and v["start"] in to_cp and v["end"] in to_cp:
+            start, end = to_cp[v["start"]], to_cp[v["end"]]
         if text[start:end] != v["text"]:
             raise ValueError(
                 f"offset mismatch in {data.get('id')}: {text[start:end]!r} != {v['text']!r}"

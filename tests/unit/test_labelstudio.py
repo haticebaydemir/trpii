@@ -47,3 +47,10 @@ def test_overlap_rejected() -> None:
 def test_whitespace_rejected() -> None:
     with pytest.raises(ValueError, match="whitespace"):
         convert_task(_task("ad Ahmet ", [(3, 9, "KISI", "Ahmet ")]))
+
+
+def test_emoji_codepoint_offsets() -> None:
+    text = "😊 Ayşe"  # Label Studio 1.23 reports code-point offsets
+    rec = convert_task(_task(text, [(2, 6, "KISI", "Ayşe")]))
+    s = rec["spans"][0]
+    assert text[s["start"] : s["end"]] == "Ayşe"
