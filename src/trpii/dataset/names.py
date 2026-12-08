@@ -16,7 +16,7 @@ MALE = [
     # Arabic-origin / religious
     "Abdurrahman", "Ubeydullah", "Muhammed", "Muhammed Emin", "Enver", "Hamza", "Bilal", "Talha", "Zübeyir",
     # Laz / Circassian / regional
-    "Temel", "Dursun Ali", "Murtaz", "Aslan", "Tamer",
+    "Temel", "Dursun Ali", "Murtaz", "Aslan", "Tamer", "Aydın",
     # foreign
     "John", "Daniel", "Ahmad", "Ivan", "Giorgi", "Omar", "Khalid", "Thomas",
 ]  # fmt: skip
@@ -30,7 +30,7 @@ FEMALE = [
     "Gülizar", "Hayriye", "Cemile", "Saadet", "Ruhsar", "Müzeyyen", "Dürdane", "Behiye", "Nurhan", "Hacer",
     "Naciye", "Münevver", "Feride", "Şükriye", "Nebahat", "Saniye", "Pakize", "Hürmüz", "Nazlıcan", "Gülsüm",
     # Kurdish-origin
-    "Berfin", "Rojda", "Delal", "Zelal", "Helin", "Dilan", "Rojin", "Berivan", "Hêvî", "Nazê",
+    "Berfin", "Rojda", "Delal", "Zelal", "Helin", "Dilan", "Rojin", "Berivan", "Hêvî", "Nazê", "Ruken",
     # Arabic-origin / religious
     "Rukiye", "Hüsna", "Sümeyye", "Şeyma", "Rabia", "Hümeyra", "Esma", "Zübeyde", "Havva",
     # foreign
@@ -38,7 +38,7 @@ FEMALE = [
 ]  # fmt: skip
 
 UNISEX = ["Deniz", "Umut", "Ilgın", "Ege", "Toprak", "Evren", "Derin", "Bora", "Nehir", "Çağrı",
-          "Barış", "Aydın", "Şenol", "Doğa", "Kumsal", "Yağmur", "Özgür", "Aras", "İlke", "Ruken"]  # fmt: skip
+          "Barış", "Şenol", "Doğa", "Kumsal", "Yağmur", "Özgür", "Aras", "İlke"]  # fmt: skip
 
 SURNAMES = [
     "Yılmaz", "Kaya", "Demir", "Şahin", "Çelik", "Yıldız", "Yıldırım", "Öztürk", "Aydın", "Özdemir",
