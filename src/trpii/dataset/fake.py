@@ -172,9 +172,20 @@ FIRST_NAMES = MALE + FEMALE + UNISEX
 
 
 def _in_split(name: str, split: str) -> bool:
-    """Deterministic ~80/20 train/test split of a name pool (by hash, not order)."""
+    """Deterministic ~70/10/20 train/dev/test split of a pool (by hash, not order).
+
+    h < 2 -> test (same bucket as the old 80/20 split, so existing test data stays valid),
+    h == 2 -> dev bucket, otherwise train. The dev split draws from dev + test buckets.
+    """
     h = int(hashlib.sha1(name.encode("utf-8")).hexdigest(), 16) % 10
-    return (h < 2) == (split == "test")
+    if split not in ("train", "dev", "test"):
+        raise ValueError(f"unknown split: {split!r}")
+    bucket = "test" if h < 2 else "dev" if h == 2 else "train"
+    if split == "dev":
+        # dev/test buckets are too small to split further (some org kinds have 1-3 entries),
+        # so dev uses every value train never sees; test stays test-only.
+        return bucket in ("dev", "test")
+    return bucket == split
 
 
 def first_names(split: str, gender: str | None = None) -> list[str]:
@@ -267,17 +278,22 @@ _TEST_ORG_KEYS = frozenset(_org_key(n) for n in _TEST_ORGS)
 def org_in_split(name: str, split: str) -> bool:
     key = _org_key(name)
     if key in _TEST_ORG_KEYS:
-        return split == "test"
+        return split in ("dev", "test")  # never train; dev may use test values
     return _in_split(key, split)
 
 
+def _no_pool(kind: str, split: str) -> str:
+    # falling back to the full list would leak train/test values into other splits
+    raise ValueError(f"no {kind!r} organizations in split {split!r}")
+
+
 def organization(rng: random.Random, kind: str | None = None, split: str = "train") -> str:
-    """kind: sirket or a key of ORG_BY_KIND (None = any). Respects the train/test split."""
+    """kind: sirket or a key of ORG_BY_KIND (None = any). Respects the train/dev/test split."""
     if kind is None:
         kind = rng.choice(ORG_KINDS)
     if kind != "sirket":
         pool = [o for o in ORG_BY_KIND[kind] if org_in_split(o, split)]
-        return rng.choice(pool or ORG_BY_KIND[kind])
+        return rng.choice(pool) if pool else _no_pool(kind, split)
     for _ in range(200):
         name = f"{rng.choice(ORG_ROOTS)} {rng.choice(ORG_SECTORS)}"
         name = f"{name} {rng.choice(ORG_SUFFIX)}".strip()
