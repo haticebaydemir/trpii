@@ -50,9 +50,29 @@ _KNOWN_ORGS = sorted(
     key=len,
     reverse=True,
 )
-_ORG_PATTERNS = [
-    (n, re.compile(r"(?<!\w)" + re.escape(fake._org_key(n)) + r"(?!\w)")) for n in _KNOWN_ORGS
-]
+_ORG_BY_KEY = {fake._org_key(n): n for n in _KNOWN_ORGS}
+_ORG_RE = re.compile(
+    r"(?<!\w)(?:" + "|".join(re.escape(k) for k in sorted(_ORG_BY_KEY, key=len, reverse=True)) + r")(?!\w)"
+)
+
+
+def _merge_adjacent_kisi(text: str, spans: list[Any]) -> list[Any]:
+    """Guideline 3.4: name parts separated only by spaces form ONE KISI span."""
+    if not all(isinstance(s, dict) for s in spans):
+        return spans
+    out: list[dict[str, Any]] = []
+    for s in sorted(spans, key=lambda s: s["start"]):
+        prev = out[-1] if out else None
+        if (
+            prev is not None
+            and prev["label"] == "KISI" == s["label"]
+            and s["start"] > prev["end"]
+            and text[prev["end"] : s["start"]].strip(" ") == ""
+        ):
+            out[-1] = {**prev, "end": s["end"]}
+        else:
+            out.append(s)
+    return out
 
 
 def _strip_placeholders(template: str) -> str:
@@ -73,10 +93,9 @@ def problems(template: str) -> list[str]:
     if _PLACE_AFTER_KISI.search(template):
         out.append("KISI placeholder inside a place name")
     bare_key = fake._org_key(bare)
-    for name, pat in _ORG_PATTERNS:
-        if pat.search(bare_key):
-            out.append(f"literal KURUM: {name}")
-            break
+    m = _ORG_RE.search(bare_key)
+    if m:
+        out.append(f"literal KURUM: {_ORG_BY_KEY[m.group()]}")
     if "{" in bare or "}" in bare:
         out.append("broken placeholder")
     return out
@@ -121,7 +140,7 @@ def clean(
                 {
                     "id": f"{r['id']}-r{k}",
                     "text": f.text,
-                    "spans": f.spans,
+                    "spans": _merge_adjacent_kisi(f.text, f.spans),
                     "meta": {**meta, "refill": k},
                 }
             )

@@ -367,3 +367,99 @@ def address(rng: random.Random) -> Address:
     sep = rng.choice([" ", ", "])
     text = f"{mah_s}{sep}{street}{sep}{no}{daire}{posta} {tail}"
     return Address(text=text, il=il, ilce=ilce)
+
+
+# ------------------------------------------------------------- larger org pools
+# Hand lists of 6-12 names per kind let the model memorise organisations: it found
+# "Akbank" but not an unseen "Halkbank". Real closed sets plus compositional local
+# names give every split many organisations the other splits never see.
+
+_ORG_ROOTS_EXTRA = ["Lara", "Kent", "Hayat", "Şifa", "Başak", "Sena", "Yaşam", "Park", "Uzay",
+                    "Nova", "Gündoğdu", "Kardelen", "Pınar", "Doğa", "Huzur", "Defne"]  # fmt: skip
+_SHOP_ROOTS = ["Çınar", "Akdeniz", "Bereket", "Gül", "Umut", "Deniz", "Barış", "Ege", "Nehir",
+               "Papatya", "Menekşe", "Lale", "Yıldız", "Doğa", "Pınar", "Güneş", "Sevgi", "Huzur",
+               "Kardelen", "Zambak", "Özlem", "Bahar"]  # fmt: skip
+_SHOP_TYPES = ["Market", "Fırını", "Eczanesi", "Kırtasiye", "Optik", "Kuaför", "Pastanesi",
+               "Çiçekçilik", "Kasabı", "Manavı", "Oto Yıkama", "Terzisi"]  # fmt: skip
+_SCHOOL_NAMES = ["Atatürk", "Mehmet Akif Ersoy", "Fatih Sultan Mehmet", "Gazi Osman Paşa", "Yunus Emre",
+                 "Necip Fazıl Kısakürek", "Mimar Sinan", "Piri Reis", "Cahit Arf", "Aziz Sancar",
+                 "Barbaros Hayrettin Paşa", "Kâzım Karabekir", "İsmet İnönü", "Namık Kemal",
+                 "Ziya Gökalp", "Halide Edip Adıvar", "Sabiha Gökçen", "Nene Hatun", "Cumhuriyet",
+                 "Hürriyet", "Zafer"]  # fmt: skip
+_SCHOOL_TYPES = ["Anadolu Lisesi", "Fen Lisesi", "Ortaokulu", "İlkokulu",
+                 "Mesleki ve Teknik Anadolu Lisesi", "Sosyal Bilimler Lisesi"]  # fmt: skip
+_COURTS = ["Asliye Hukuk Mahkemesi", "Asliye Ceza Mahkemesi", "Ağır Ceza Mahkemesi", "İş Mahkemesi",
+           "Aile Mahkemesi", "Sulh Hukuk Mahkemesi", "Sulh Ceza Hakimliği", "İcra Hukuk Mahkemesi",
+           "Tüketici Mahkemesi", "İdare Mahkemesi", "Vergi Mahkemesi"]  # fmt: skip
+
+
+def _expand_org_pools() -> None:
+    iller = sorted(IL_ILCE)
+    ilceler = sorted({i for v in IL_ILCE.values() for i in v if i != "Merkez"})
+    roots = sorted(set(ORG_ROOTS) | set(_ORG_ROOTS_EXTRA))
+    extra: dict[str, list[str]] = {
+        "banka": [
+            "Ziraat Bankası", "Halkbank", "VakıfBank", "Akbank", "Garanti BBVA", "İş Bankası",
+            "Yapı Kredi", "QNB", "DenizBank", "TEB", "ING Bank", "HSBC", "Şekerbank", "Fibabanka",
+            "Odeabank", "Alternatif Bank", "Anadolubank", "Burgan Bank", "ICBC Turkey",
+            "Türkiye Finans", "Kuveyt Türk", "Albaraka Türk", "Vakıf Katılım", "Ziraat Katılım",
+            "Emlak Katılım", "Aktif Bank", "Enpara", "Hayat Finans", "Dünya Katılım", "Citibank",
+            "Pasha Bank", "Nurol Yatırım Bankası", "Türk Eximbank", "İller Bankası",
+        ]
+        + [f"{r} Katılım Bankası" for r in roots[:8]],
+        "hastane": [f"{i} Devlet Hastanesi" for i in ilceler]
+        + [f"{il} Şehir Hastanesi" for il in iller]
+        + [f"{il} Eğitim ve Araştırma Hastanesi" for il in iller]
+        + [f"Özel {r} Hastanesi" for r in roots]
+        + [f"Özel {r} Tıp Merkezi" for r in roots]
+        + [f"Özel {r} Kliniği" for r in roots]
+        + [f"{r} Göz Hastanesi" for r in roots]
+        + [f"{r} Ağız ve Diş Sağlığı Merkezi" for r in roots]
+        + ["Acıbadem Hastanesi", "Memorial Hastanesi", "Medical Park Hastanesi", "Medipol Hastanesi"],
+        "kargo": [
+            "Yurtiçi Kargo", "Aras Kargo", "MNG Kargo", "PTT Kargo", "Sürat Kargo", "DHL", "Hepsijet",
+            "Trendyol Express", "Kolay Gelsin", "Sendeo", "Horoz Lojistik", "Ceva Lojistik",
+        ]
+        + [f"{r} {t}" for r in roots for t in ("Lojistik", "Kurye", "Nakliyat")],
+        "kamu": [f"{i} Belediyesi" for i in ilceler]
+        + [f"{il} Büyükşehir Belediyesi" for il in iller]
+        + [f"{i} Vergi Dairesi" for i in ilceler]
+        + [f"{i} Kaymakamlığı" for i in ilceler]
+        + [f"{i} Nüfus Müdürlüğü" for i in ilceler]
+        + [f"{il} Valiliği" for il in iller]
+        + [f"{il} Tapu Müdürlüğü" for il in iller]
+        + [f"{il} İl Sağlık Müdürlüğü" for il in iller]
+        + [f"{il} SGK İl Müdürlüğü" for il in iller],
+        "telekom": ["Türk Telekom", "Turkcell", "Vodafone", "Superonline", "TurkNet", "Millenicom",
+                    "Kablonet", "D-Smart"]
+        + [f"{r} {t}" for r in roots for t in ("Net", "Fiber", "GSM")],
+        "sigorta": ["Anadolu Sigorta", "Allianz Sigorta", "Axa Sigorta", "Aksigorta", "Mapfre Sigorta",
+                    "Sompo Sigorta", "HDI Sigorta", "Türkiye Sigorta", "Ray Sigorta", "Quick Sigorta"]
+        + [f"{r} {t}" for r in roots for t in ("Sigorta", "Hayat Sigorta", "Sigorta A.Ş.")],
+        "yargi": [f"{il} {n}. {c}" for il in iller for c in _COURTS for n in range(1, 7)]
+        + [f"{i} İcra Dairesi" for i in ilceler]
+        + [f"{il} Cumhuriyet Başsavcılığı" for il in iller]
+        + [f"{il} Bölge Adliye Mahkemesi" for il in iller]
+        + [f"Yargıtay {n}. {t} Dairesi" for n in range(1, 13) for t in ("Hukuk", "Ceza")]
+        + [f"Danıştay {n}. Daire" for n in range(1, 16)],
+        "egitim": [f"{n} {t}" for n in _SCHOOL_NAMES for t in _SCHOOL_TYPES]
+        + [f"{i} Anadolu Lisesi" for i in ilceler]
+        + [f"{r} Koleji" for r in roots]
+        + ["Ankara Üniversitesi", "Ege Üniversitesi", "Hacettepe Üniversitesi", "Boğaziçi Üniversitesi",
+           "Orta Doğu Teknik Üniversitesi", "İstanbul Teknik Üniversitesi", "Dicle Üniversitesi",
+           "Karadeniz Teknik Üniversitesi", "Van Yüzüncü Yıl Üniversitesi", "Dokuz Eylül Üniversitesi",
+           "Eskişehir Osmangazi Üniversitesi", "Bursa Uludağ Üniversitesi", "Marmara Üniversitesi",
+           "Gazi Üniversitesi"],
+        "sistem": ["MERNİS", "e-Tebligat", "e-Başvuru", "e-Nabız Mobil"],
+        "market": [f"{r} {t}" for r in _SHOP_ROOTS for t in _SHOP_TYPES],
+    }  # fmt: skip
+    for kind, names_ in extra.items():
+        seen = {_org_key(n) for n in ORG_BY_KIND[kind]}
+        for n in names_:
+            k = _org_key(n)
+            if k not in seen:
+                ORG_BY_KIND[kind].append(n)
+                seen.add(k)
+
+
+_expand_org_pools()
