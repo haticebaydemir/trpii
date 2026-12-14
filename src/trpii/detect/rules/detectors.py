@@ -54,7 +54,8 @@ _VKN_CTX = re.compile(r"(vergi|vkn|v\.k\.n)", re.IGNORECASE)
 
 def vkn(text: str) -> Iterator[Span]:
     for m in _VKN_RE.finditer(text):
-        if is_valid_vkn(m.group()) and _VKN_CTX.search(_before(text, m.start(), 40)):
+        ctx = _before(text, m.start(), 40) + " " + text[m.end() : m.end() + 25]
+        if is_valid_vkn(m.group()) and _VKN_CTX.search(ctx):
             yield Span(m.start(), m.end(), "VKN", 0.95, "rules")
 
 
@@ -123,14 +124,17 @@ def email(text: str) -> Iterator[Span]:
 _PLATE_LETTERS = "ABCDEFGHIJKLMNOPRSTUVYZ"
 _UNITS = {"TL", "KG", "GB", "MB", "CM", "KM", "MM", "DK", "SN", "GR", "LT", "ML"}
 _PLATE_RE = re.compile(
-    r"(?<![\w.,/-])(0[1-9]|[1-7]\d|8[01])([ ]?)([A-Za-z]{1,3})\2(\d{2,4})(?![\w/-]|[.,]\d)"
+    r"(?<![\w.,/-])(0[1-9]|[1-7]\d|8[01])([ ]?)([A-Za-zıİ]{1,3})\2(\d{2,4})(?![\w/-]|[.,]\d)"
 )
+
+
+_PLATE_CTX = re.compile(r"plaka|ara[çc]|otopark|trafik|ceza|ruhsat")
 
 
 def plate(text: str) -> Iterator[Span]:
     for m in _PLATE_RE.finditer(text):
         letters, digits = m.group(3), m.group(4)
-        up = letters.upper()
+        up = letters.upper().replace("İ", "I")  # 'ı'.upper() is already 'I'
         if any(c not in _PLATE_LETTERS for c in up):
             continue
         near = text[max(0, m.start() - 40) : m.end() + 40].lower()
@@ -143,7 +147,7 @@ def plate(text: str) -> Iterator[Span]:
         if n == 3 and len(digits) not in (2, 3):
             continue
         # lowercase plates only when the text calls it a plate
-        if letters != up and "plaka" not in near:
+        if letters != up and not _PLATE_CTX.search(near):
             continue
         yield Span(m.start(), m.end(), "PLAKA", 0.9, "rules")
 
@@ -180,7 +184,7 @@ _BIRTH_CTX = re.compile(r"do[ğg](um|du)|d\.\s?t\.", re.IGNORECASE)
 
 def birth_date(text: str) -> Iterator[Span]:
     for m in _DATE_RE.finditer(text):
-        ctx = _before(text, m.start(), 30) + " " + text[m.end() : m.end() + 15]
+        ctx = _before(text, m.start(), 60) + " " + text[m.end() : m.end() + 15]
         if _BIRTH_CTX.search(ctx):
             yield Span(m.start(), m.end(), "DOGUM_TARIHI", 0.88, "rules")
 
@@ -190,7 +194,8 @@ _PASSPORT_RE = re.compile(r"(?<![\w])[A-Za-z]\d{7,8}(?![\w])")
 
 def passport(text: str) -> Iterator[Span]:
     for m in _PASSPORT_RE.finditer(text):
-        if re.search(r"pasaport", _before(text, m.start(), 40), re.IGNORECASE):
+        ctx = _before(text, m.start(), 40) + " " + text[m.end() : m.end() + 25]
+        if re.search(r"pasaport", ctx, re.IGNORECASE):
             yield Span(m.start(), m.end(), "PASAPORT", 0.9, "rules")
 
 
