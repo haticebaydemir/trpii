@@ -21,7 +21,7 @@ from collections import Counter
 from pathlib import Path
 from typing import Any
 
-from trpii.dataset import names
+from trpii.dataset import fake, names
 from trpii.dataset.generate import LIT_RE, PH_RE, FillError, fill
 from trpii.detect import detect
 
@@ -29,6 +29,30 @@ _FIRST = set(names.MALE) | set(names.FEMALE)
 _LAST = set(names.SURNAMES)
 _HITAP = ("Bey", "Hanım", "Hoca", "Abla", "Abi", "Ağabey")
 _TOKEN = re.compile(r"[A-ZÇĞİÖŞÜ][a-zçğıöşü]+")
+
+# A person placeholder directly followed by a place word is a place name, not a person.
+_PLACE_AFTER_KISI = re.compile(
+    r"\{KISI[^{}]*\}\s*['’]?\s*(?:cad\.|caddesi|cadde|sokak|sokağı|sk\.|bulvarı|blv\.|köprüsü|"
+    r"meydanı|parkı|dağı|camii|havalimanı|stadyumu|kültür merkezi)",
+    re.IGNORECASE,
+)
+
+# Organisations the LLM tends to write literally. Guideline v1.2: a single named
+# institution (national ones included) is KURUM, so a literal mention would be unlabeled.
+_EXTRA_ORGS = (
+    "Yargıtay", "Danıştay", "Sayıştay", "SGK", "e-Devlet", "UYAP", "MHRS", "e-Nabız",
+    "İŞKUR", "PTT", "TÜİK", "ÖSYM", "e-Okul", "Turkcell", "Vodafone", "Türk Telekom",
+    "Akbank", "Halkbank", "VakıfBank", "Yapı Kredi",
+    # not here: words that are also ordinary Turkish (YÖK=yok, Garanti, Ziraat, GİB~gib)
+)
+_KNOWN_ORGS = sorted(
+    {n for pool in fake.ORG_BY_KIND.values() for n in pool} | set(fake._TEST_ORGS) | set(_EXTRA_ORGS),
+    key=len,
+    reverse=True,
+)
+_ORG_PATTERNS = [
+    (n, re.compile(r"(?<!\w)" + re.escape(fake._org_key(n)) + r"(?!\w)")) for n in _KNOWN_ORGS
+]
 
 
 def _strip_placeholders(template: str) -> str:
@@ -46,6 +70,13 @@ def problems(template: str) -> list[str]:
     for (a, _), (b, _) in itertools.pairwise(toks):
         if a in _FIRST and (b in _LAST or b in _HITAP):
             out.append(f"literal name: {a} {b}")
+    if _PLACE_AFTER_KISI.search(template):
+        out.append("KISI placeholder inside a place name")
+    bare_key = fake._org_key(bare)
+    for name, pat in _ORG_PATTERNS:
+        if pat.search(bare_key):
+            out.append(f"literal KURUM: {name}")
+            break
     if "{" in bare or "}" in bare:
         out.append("broken placeholder")
     return out

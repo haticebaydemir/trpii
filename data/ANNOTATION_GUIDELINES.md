@@ -1,6 +1,6 @@
 # trpii — Etiketleme rehberi
 
-**Sürüm:** v1.2 · 2026-12-08
+**Sürüm:** v1.3 · 2026-12-14
 **Kapsam:** Türkçe düz metin, sohbet mesajları ve ASR (konuşmadan metne) dökümleri
 
 Bu rehberin amacı tek bir şey: **aynı metni iki farklı kişi (ya da iki hafta arayla aynı kişi) etiketlediğinde aynı sonuç çıksın.** Rehberde cevabı olmayan bir durumla karşılaşırsan, örneği `data/belirsiz.md` dosyasına yaz, rehbere bir kural ekle, sürüm numarasını artır ve aşağıdaki değişiklik günlüğüne not düş.
@@ -193,6 +193,8 @@ Köşeli parantez etiketlenen span'i gösterir. `✗` işaretli satırlarda hiç
 | 36 | `nüfus müdürlüğüne gittim` | ✗ | Kurum türü, belli bir kurum değil |
 | 37 | `Mustafa Kemal Paşa Lisesi'nin kayıtları` | `[Mustafa Kemal Paşa Lisesi]` KURUM | İçindeki kişi adı ayrıca etiketlenmez |
 | 38 | `Atatürk Kültür Merkezi'nde konser var` | ✗ | Mekân adı (salon, stadyum, park); kurum olarak değil yer olarak geçiyor |
+| 39 | `Yargıtay'a temyiz başvurusu yaptık` | `[Yargıtay]` KURUM | Ülke çapında tek olan kurum ve sistemler de (SGK, e-Devlet, UYAP) adı belli tek kurumdur; maskelenip maskelenmeyeceği policy kararıdır |
+| 40 | `Yavuz Sultan Selim Köprüsü'nde trafik var` | ✗ | Kişi adı içeren yer adı (köprü, cadde, havalimanı) |
 
 ---
 
@@ -241,3 +243,4 @@ Her örnek bir satırdır (JSONL). Ofsetler orijinal metindeki **Python karakter
 | 1.0 | 2026-12-08 | İlk sürüm: 14 tür, sınır kuralları, özellikler, ASR kuralları, 30 zor örnek, JSONL biçimi |
 | 1.1 | 2026-12-08 | İlk 60 örneğin incelemesinden: bağlama göre kişi adına dönüşen cins isimler (örnek 31-34) |
 | 1.2 | 2026-12-08 | KURUM: adı belli tek kurum etiketlenir, kurum türü ifadeleri ve mekân adları etiketlenmez (örnek 35-38). Test setinde 1 düzeltme (test-c00048) |
+| 1.3 | 2026-12-14 | dev v3 hata incelemesinden: ülke çapındaki kurumlar da KURUM (örnek 39), kişi adı içeren yer adları (örnek 40). Kural değişikliği yok, test setinde değişiklik yok |
