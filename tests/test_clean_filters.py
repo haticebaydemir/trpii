@@ -29,3 +29,11 @@ def test_clean_template_has_no_new_problems():
     tpl = "{KISI_1} bana kira payını göndermemiş, hatırlatır mısın?"
     assert not _has(tpl, "literal KURUM")
     assert not _has(tpl, "place name")
+
+
+def test_labeled_literal_person_in_street_name():
+    assert _has("[[KISI|kamu:Mimar Sinan]] Caddesi üzerindeki çalışma bitmedi.", "place name")
+
+
+def test_labeled_literal_public_figure_is_kept():
+    assert not _has("[[KISI|kamu:Barış Manço]] anma konseri biletleri tükendi.", "place name")

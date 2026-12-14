@@ -32,7 +32,7 @@ _TOKEN = re.compile(r"[A-ZÇĞİÖŞÜ][a-zçğıöşü]+")
 
 # A person placeholder directly followed by a place word is a place name, not a person.
 _PLACE_AFTER_KISI = re.compile(
-    r"\{KISI[^{}]*\}\s*['’]?\s*(?:cad\.|caddesi|cadde|sokak|sokağı|sk\.|bulvarı|blv\.|köprüsü|"
+    r"(?:\{KISI[^{}]*\}|\[\[KISI[^\]]*\]\])\s*['’]?\s*(?:cad\.|caddesi|cadde|sokak|sokağı|sk\.|bulvarı|blv\.|köprüsü|"
     r"meydanı|parkı|dağı|camii|havalimanı|stadyumu|kültür merkezi)",
     re.IGNORECASE,
 )
