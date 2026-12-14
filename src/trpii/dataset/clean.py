@@ -40,19 +40,40 @@ _PLACE_AFTER_KISI = re.compile(
 # Organisations the LLM tends to write literally. Guideline v1.2: a single named
 # institution (national ones included) is KURUM, so a literal mention would be unlabeled.
 _EXTRA_ORGS = (
-    "Yargıtay", "Danıştay", "Sayıştay", "SGK", "e-Devlet", "UYAP", "MHRS", "e-Nabız",
-    "İŞKUR", "PTT", "TÜİK", "ÖSYM", "e-Okul", "Turkcell", "Vodafone", "Türk Telekom",
-    "Akbank", "Halkbank", "VakıfBank", "Yapı Kredi",
+    "Yargıtay",
+    "Danıştay",
+    "Sayıştay",
+    "SGK",
+    "e-Devlet",
+    "UYAP",
+    "MHRS",
+    "e-Nabız",
+    "İŞKUR",
+    "PTT",
+    "TÜİK",
+    "ÖSYM",
+    "e-Okul",
+    "Turkcell",
+    "Vodafone",
+    "Türk Telekom",
+    "Akbank",
+    "Halkbank",
+    "VakıfBank",
+    "Yapı Kredi",
     # not here: words that are also ordinary Turkish (YÖK=yok, Garanti, Ziraat, GİB~gib)
 )
 _KNOWN_ORGS = sorted(
-    {n for pool in fake.ORG_BY_KIND.values() for n in pool} | set(fake._TEST_ORGS) | set(_EXTRA_ORGS),
+    {n for pool in fake.ORG_BY_KIND.values() for n in pool}
+    | set(fake._TEST_ORGS)
+    | set(_EXTRA_ORGS),
     key=len,
     reverse=True,
 )
 _ORG_BY_KEY = {fake._org_key(n): n for n in _KNOWN_ORGS}
 _ORG_RE = re.compile(
-    r"(?<!\w)(?:" + "|".join(re.escape(k) for k in sorted(_ORG_BY_KEY, key=len, reverse=True)) + r")(?!\w)"
+    r"(?<!\w)(?:"
+    + "|".join(re.escape(k) for k in sorted(_ORG_BY_KEY, key=len, reverse=True))
+    + r")(?!\w)"
 )
 
 

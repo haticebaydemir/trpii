@@ -16,13 +16,17 @@ def test_kisi_placeholder_in_bridge_name():
 
 
 def test_literal_national_org():
-    assert _has("Dosyayı UYAP'ta sorgulayabilirsiniz, {KISI_1} Hanım takip ediyor.", "literal KURUM")
+    assert _has(
+        "Dosyayı UYAP'ta sorgulayabilirsiniz, {KISI_1} Hanım takip ediyor.", "literal KURUM"
+    )
     assert _has("SGK dökümünü e-Devlet'ten indirip ekledim.", "literal KURUM")
     assert _has("Yargıtay'a temyiz başvurusu yapılacak.", "literal KURUM")
 
 
 def test_org_name_inside_word_is_not_flagged():
-    assert not _has("Ziraatçılar toplantısı yarın, sgkkk diye bağırdı, garantisi yok.", "literal KURUM")
+    assert not _has(
+        "Ziraatçılar toplantısı yarın, sgkkk diye bağırdı, garantisi yok.", "literal KURUM"
+    )
 
 
 def test_clean_template_has_no_new_problems():

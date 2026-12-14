@@ -35,7 +35,10 @@ def test_organization_draws_from_split():
 
 
 def test_literal_local_org_is_flagged():
-    assert any("literal KURUM" in p for p in problems("Antalya Valiliği'ne dilekçe verdim, {KISI_1} biliyor."))
+    assert any(
+        "literal KURUM" in p
+        for p in problems("Antalya Valiliği'ne dilekçe verdim, {KISI_1} biliyor.")
+    )
 
 
 def test_merge_adjacent_kisi_spans():
