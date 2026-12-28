@@ -18,9 +18,20 @@ from collections import Counter
 from collections.abc import Iterable
 from dataclasses import dataclass
 
+from trpii.detect.lexicon.terms import term_finder
+from trpii.normalize.fold import fold
 from trpii.pipeline import Detector, build_detector
-from trpii.protect.tokens import OPEN_TAIL_RE, TOKEN_RE, Key, key_of, make
+from trpii.protect.people import People, relation
+from trpii.protect.tokens import OPEN_TAIL_RE, TOKEN_RE, Key, key_of
+from trpii.resolve.merge import resolve
 from trpii.types import Span
+
+INSTRUCTIONS = """\
+Metinde kişisel veriler [KISI_1], [TELEFON_1], [KURUM_2] gibi yer tutucularla değiştirildi.
+- Yer tutucuları köşeli parantezleriyle, hiç değiştirmeden kullan; gerçek değeri tahmin etme.
+- Aynı numara aynı kişidir: [KISI_1_AD] kişinin adı, [KISI_1_SOYAD] soyadı, [KISI_1_TAM] tam adıdır.
+- Ekleri kesme işaretiyle ayır: [KISI_1]'e, [KURUM_1]'dan.
+- Metinde olmayan yeni bir numara uydurma."""
 
 
 @dataclass(frozen=True)
@@ -43,30 +54,36 @@ class Session:
         detector: Detector | None = None,
         labels: Iterable[str] | None = None,
         allow: Iterable[str] = (),
+        terms: Iterable[str] = (),
+        link_people: bool = True,
     ) -> None:
         """
         labels: mask only these types (default: all).
         allow: exact values that are never masked, e.g. {"SGK", "e-Devlet"}.
+        terms: your own words to mask as OZEL, e.g. {"Proje Atlas"}, in any letter case.
+        link_people: give "Ahmet Yılmaz" and "Ahmet" the same number (see protect/people.py).
         """
         if model_path is not None and detector is not None:
             raise ValueError("give model_path or detector, not both")
         self._detect = detector or build_detector(model_path)
         self._labels = frozenset(labels) if labels is not None else None
         self._allow = frozenset(allow)
+        self._terms = term_finder(terms)
+        self._people = People() if link_people else None
         self._token_of: dict[tuple[str, str], str] = {}
         self._value_of: dict[Key, str] = {}
         self._label_of: dict[str, str] = {}
-        self._reserved: set[Key] = set()
+        self._reserved: set[tuple[str, int]] = set()
         self._next: Counter[str] = Counter()
 
     def __repr__(self) -> str:
-        counts = Counter(label for label, _ in self._value_of)
+        counts = Counter(label for label, _ in {k[:2] for k in self._value_of})
         return f"Session({dict(sorted(counts.items()))})"
 
     @property
     def vault(self) -> dict[str, str]:
         """A copy of placeholder -> original value. Contains personal data: do not log it."""
-        return {make(*key): value for key, value in self._value_of.items()}
+        return {str(key): value for key, value in self._value_of.items()}
 
     # ---------------------------------------------------------------- mask
 
@@ -78,12 +95,19 @@ class Session:
         """Like ``mask``, and also return the masked spans (offsets into the original text)."""
         # Text that already looks like a placeholder must not be mistaken for ours later.
         for m in TOKEN_RE.finditer(text):
-            if key_of(m) not in self._value_of:
-                self._reserved.add(key_of(m))
+            if self._original(key_of(m)) is None:
+                self._reserved.add(key_of(m)[:2])
 
         spans = self._wanted(text)
+        names = [text[s.start : s.end] for s in spans if s.label == "KISI"]
         for s in spans:
-            self._token(s.label, text[s.start : s.end])
+            value = text[s.start : s.end]
+            if s.label == "KISI" and self._people:
+                # "Ahmet ... Ahmet Yılmaz": let the full name define the person.
+                full = {fold(n): n for n in names if relation(value, n)}
+                if len(full) == 1:
+                    self._token("KISI", *full.values())
+            self._token(s.label, value)
         spans = self._add_repeats(text, spans)
 
         out, pos = [], 0
@@ -95,7 +119,7 @@ class Session:
     def _wanted(self, text: str) -> list[Span]:
         return [
             s
-            for s in sorted(self._detect(text), key=lambda s: s.start)
+            for s in resolve(self._detect(text) + self._terms(text))
             if (self._labels is None or s.label in self._labels)
             and text[s.start : s.end] not in self._allow
         ]
@@ -104,11 +128,17 @@ class Session:
         known = self._token_of.get((label, value))
         if known is not None:
             return known
-        self._next[label] += 1
-        while (label, self._next[label]) in self._reserved:
+        link = self._people.link(value) if self._people and label == "KISI" else None
+        if link:
+            key = Key(label, *link)
+        else:
             self._next[label] += 1
-        key = (label, self._next[label])
-        token = make(*key)
+            while (label, self._next[label]) in self._reserved:
+                self._next[label] += 1
+            key = Key(label, self._next[label])
+            if self._people and label == "KISI":
+                self._people.add(key.number, value)
+        token = str(key)
         m = TOKEN_RE.fullmatch(token)
         if m is None or key_of(m) != key:
             raise ValueError(f"label cannot be used in a placeholder: {label!r}")
@@ -133,11 +163,27 @@ class Session:
                 found.append(Span(m.start(), m.end(), self._label_of[m.group()], 1.0, "vault"))
         return sorted(found, key=lambda s: s.start)
 
+    @staticmethod
+    def instructions() -> str:
+        """Text for the system prompt that tells the LLM how to treat placeholders."""
+        return INSTRUCTIONS
+
     # ------------------------------------------------------------- restore
 
     def restore(self, text: str) -> str:
         """Put the original values back. Unknown placeholders are left as they are."""
-        return TOKEN_RE.sub(lambda m: self._value_of.get(key_of(m), m.group()), text)
+
+        def original(m: re.Match[str]) -> str:
+            value = self._original(key_of(m))
+            return m.group() if value is None else value
+
+        return TOKEN_RE.sub(original, text)
+
+    def _original(self, key: Key) -> str | None:
+        if key in self._value_of:
+            return self._value_of[key]
+        person = self._people.get(key.number) if self._people and key.label == "KISI" else None
+        return person.derive(key.form) if person else None
 
     def stream(self) -> StreamRestorer:
         """A restorer for answers that arrive in pieces."""

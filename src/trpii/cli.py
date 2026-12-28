@@ -6,6 +6,7 @@ import argparse
 import io
 import json
 import os
+import re
 import sys
 from pathlib import Path
 
@@ -19,13 +20,16 @@ def _parser() -> argparse.ArgumentParser:
     model.add_argument(
         "--model",
         default=os.environ.get("TRPII_MODEL"),
-        help="model klasörü (yoksa TRPII_MODEL; o da yoksa yalnız kurallar ve sözlük)",
+        help="model klasörü ya da Hugging Face adı (yoksa TRPII_MODEL; o da yoksa modelsiz)",
     )
     sub = p.add_subparsers(dest="command", required=True)
 
     mask = sub.add_parser("mask", parents=[model], help="metni maskele")
     mask.add_argument("text", nargs="?", help="metin (verilmezse standart girdi okunur)")
     mask.add_argument("-f", "--file", type=Path, help="metni UTF-8 dosyadan oku")
+    mask.add_argument(
+        "--term", action="append", default=[], help="maskelenecek özel terim (tekrarlanabilir)"
+    )
     mask.add_argument("--json", action="store_true", help="bulunan değerleri de JSON olarak yaz")
 
     demo = sub.add_parser("demo", parents=[model], help="tarayıcıda yerel demo aç")
@@ -40,11 +44,19 @@ def main(argv: list[str] | None = None) -> int:
             stream.reconfigure(encoding="utf-8")
     parser = _parser()
     args = parser.parse_args(argv)
-    if args.model and not Path(args.model).is_dir():
+    on_hub = re.fullmatch(r"[\w.-]+/[\w.-]+", args.model or "")
+    if args.model and not on_hub and not Path(args.model).is_dir():
         parser.error(f"model klasörü bulunamadı: {args.model}")
     if not args.model:
         print("not: model verilmedi; kişi adları ve adresler bulunmaz (--model)", file=sys.stderr)
 
+    try:
+        return _run(parser, args)
+    except (OSError, ImportError) as e:  # wrong name, no network, or the extra is not installed
+        parser.error(f'çalıştırılamadı: {e}\nmodel için: pip install "trpii[model]"')
+
+
+def _run(parser: argparse.ArgumentParser, args: argparse.Namespace) -> int:
     if args.command == "demo":
         from trpii.server.demo import serve
 
@@ -57,7 +69,7 @@ def main(argv: list[str] | None = None) -> int:
         text = args.file.read_text(encoding="utf-8")
     else:
         text = args.text if args.text is not None else sys.stdin.read()
-    session = Session(args.model)
+    session = Session(args.model, terms=args.term)
     masked = session.mask(text)
     if args.json:
         print(json.dumps({"masked": masked, "vault": session.vault}, ensure_ascii=False, indent=2))

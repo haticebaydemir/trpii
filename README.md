@@ -43,6 +43,8 @@ answer = session.restore("Merhaba [KISI_1]!")
 - `session.stream()`: parça parça gelen cevapta ortadan bölünmüş yer tutucuları da geri yükler.
 - `session.audit(cevap)`: dil modelinin cevabında açıkta kalan kişisel veriyi bulur.
 - `Session(..., labels=[...], allow=[...])`: yalnız seçilen türleri maskeler, verilen değerleri atlar.
+- `Session(..., terms=["Proje Atlas"])`: kendi terimlerini `OZEL` olarak maskeler.
+- `Session.instructions()`: dil modeline yer tutucuları nasıl kullanacağını anlatan sistem metni.
 
 Komut satırı ve yerel demo:
 
@@ -52,7 +54,19 @@ trpii demo --model models/berturk-v4
 ```
 
 Model verilmezse yalnızca yapısal türler ve sözlükteki kurumlar bulunur; kişi adları ve adresler kaçar.
-Aynı kişinin farklı yazımları ("Ahmet Yılmaz", "Ahmet") şimdilik ayrı yer tutucu alır.
+### Aynı kişi, tek numara
+
+| Metin | Yer tutucu |
+|---|---|
+| `Ahmet Yılmaz` | `[KISI_1]` |
+| `Ahmet` Bey | `[KISI_1_AD]` |
+| `Yılmaz` | `[KISI_1_SOYAD]` |
+| `AHMET YILMAZ` | `[KISI_1_V2]` |
+
+Dil modeli böylece aynı kişiden söz edildiğini anlar, geri yüklemede her yazım kendi haline döner.
+İki kişi birden uyuyorsa (`Ahmet Yılmaz` ve `Ahmet Kaya` varken `Ahmet`) tahmin yapılmaz, ayrı numara
+verilir. Eşleştirme yalnızca adlara bakar: aynı adlı iki farklı kişiden sadece birinin tam adı
+geçiyorsa yanlış birleşebilir. Bu, geri yüklenen değeri değiştirmez. Kapatmak için `link_people=False`.
 
 ## Sonuçlar
 

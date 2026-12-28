@@ -72,3 +72,20 @@ def test_demo_refuses_bad_requests(port: int) -> None:
     assert request(port, "POST", "/api/mask", {"text": "x"}, Host="evil.example")[0] == 403
     assert request(port, "POST", "/api/mask", {}, **{"Content-Type": "text/plain"})[0] == 403
     assert request(port, "GET", "/etc/passwd")[0] == 404
+
+
+def test_unreadable_model_gives_a_message(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    def fail(model: str, **kw: object) -> None:
+        raise OSError("bulunamadı")
+
+    monkeypatch.setattr("trpii.cli.Session", fail)
+    with pytest.raises(SystemExit):
+        main(["mask", "x", "--model", "kimse/yok"])
+    assert "bulunamadı" in capsys.readouterr().err
+
+
+def test_mask_with_own_term(capsys: pytest.CaptureFixture[str]) -> None:
+    assert main(["mask", "proje atlas'ı erteledik", "--term", "Proje Atlas"]) == 0
+    assert capsys.readouterr().out == "[OZEL_1]'ı erteledik\n"

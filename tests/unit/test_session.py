@@ -32,7 +32,19 @@ def session(**kw: object) -> Session:
 pieces = st.lists(
     st.one_of(
         st.sampled_from(
-            [*WORDS, "[KISI_1]", "[kişi 2]", "[KISI_", "1]", "[", "]", "'ın ", " ", "😀"]
+            [
+                *WORDS,
+                "[KISI_1]",
+                "[kişi 2]",
+                "[KISI_1_AD]",
+                "[KISI_",
+                "1]",
+                "[",
+                "]",
+                "'ın ",
+                " ",
+                "😀",
+            ]
         ),
         st.text(max_size=6),
     ),
@@ -69,7 +81,7 @@ def test_no_detected_value_survives(text: str) -> None:
 def test_stream_equals_restore(text: str, sizes: list[int]) -> None:
     s = session()
     s.mask("Ayşe, Umut ve 4 Şubat 2004")
-    answer = text + "[KISI_1] [ DOGUM_TARIHI_1 ] [KISI_2" + text
+    answer = text + "[KISI_1] [ DOGUM_TARIHI_1 soyad ] [KISI_2" + text
     stream, out, pos, i = s.stream(), "", 0, 0
     while pos < len(answer):
         n = sizes[i % len(sizes)]
