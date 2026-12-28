@@ -7,33 +7,20 @@
     # "Merhaba Ahmet Yılmaz!"
 
 The vault lives in memory only; it is never written to disk or shown in ``repr``.
-Without a model only structured types are found, so names, organisations and addresses
-stay in the text.
+Without a model only structured types and well-known organisations are found, so names,
+addresses and other organisations stay in the text.
 """
 
 from __future__ import annotations
 
 import re
 from collections import Counter
-from collections.abc import Callable, Iterable
+from collections.abc import Iterable
 from dataclasses import dataclass
 
-from trpii.detect import detect
+from trpii.pipeline import Detector, build_detector
 from trpii.protect.tokens import OPEN_TAIL_RE, TOKEN_RE, Key, key_of, make
-from trpii.resolve.merge import resolve
 from trpii.types import Span
-
-Detector = Callable[[str], list[Span]]
-
-
-def build_detector(model_path: str | None = None) -> Detector:
-    """Rules only, or rules plus the fine-tuned model when a path is given."""
-    if model_path is None:
-        return detect
-    from trpii.model.infer import ModelDetector
-
-    model = ModelDetector(model_path)
-    return lambda text: resolve(detect(text) + model.detect(text))
 
 
 @dataclass(frozen=True)
@@ -85,6 +72,10 @@ class Session:
 
     def mask(self, text: str) -> str:
         """Replace personal data with placeholders. The same value always gets the same one."""
+        return self.mask_with_spans(text)[0]
+
+    def mask_with_spans(self, text: str) -> tuple[str, list[Span]]:
+        """Like ``mask``, and also return the masked spans (offsets into the original text)."""
         # Text that already looks like a placeholder must not be mistaken for ours later.
         for m in TOKEN_RE.finditer(text):
             if key_of(m) not in self._value_of:
@@ -99,7 +90,7 @@ class Session:
         for s in spans:
             out += [text[pos : s.start], self._token(s.label, text[s.start : s.end])]
             pos = s.end
-        return "".join([*out, text[pos:]])
+        return "".join([*out, text[pos:]]), spans
 
     def _wanted(self, text: str) -> list[Span]:
         return [

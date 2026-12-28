@@ -3,8 +3,8 @@
 **Türkçe metinlerdeki kişisel verileri tespit eden hibrit (kural + ince ayarlı model) motor.**
 *Hybrid Turkish PII detection: checksum-validated rules plus a fine-tuned BERTurk token classifier.*
 
-> 🚧 Erken geliştirme. Tespit katmanı ve değerlendirme altyapısı çalışıyor.
-> Maskeleme/geri yükleme (takma ad kasası), konuşma dökümü desteği ve sunucu henüz yazılmadı.
+> 🚧 Erken sürüm. Tespit, maskeleme ve geri yükleme çalışıyor.
+> Konuşma dökümlerinde yazıyla söylenen numaralar da bulunur.
 
 ## Ne yapıyor
 
@@ -12,31 +12,67 @@ Bir metindeki 14 türde kişisel veriyi karakter konumlarıyla bulur:
 
 `KISI` · `KURUM` · `ADRES` · `TCKN` · `VKN` · `IBAN` · `KART` · `TELEFON` · `EPOSTA` · `PLAKA` · `IP` · `DOGUM_TARIHI` · `PASAPORT` · `OZEL`
 
-İki katman birlikte çalışır:
+Üç katman birlikte çalışır:
 
 - **Kurallar** (`src/trpii/detect/rules`): yapısal türler için düzenli ifade + doğrulama.
   TCKN, VKN ve IBAN sağlaması, kartta Luhn ve kart ağı öneki, bağlam şartı
   (ör. "sipariş no" sonrasındaki 11 haneli sayı TCKN sayılmaz).
 - **Model** (`src/trpii/model`): BERTurk (`dbmdz/bert-base-turkish-cased`) üzerine ince ayarlı
   token sınıflandırıcı. Kuralların yakalayamadığı `KISI`, `KURUM`, `ADRES` için kullanılır.
+- **Yazıyla söylenen numaralar** (`src/trpii/detect/rules/spoken.py`): konuşma dökümündeki
+  "sıfır beş yüz otuz iki…" rakama çevrilip aynı kurallardan geçer (telefon, TCKN, VKN, IBAN,
+  kart, doğum tarihi, "ali et gmail nokta com"). Maskelenen yer orijinal metindeki yeridir.
+- **Sözlük** (`src/trpii/detect/lexicon`): bankalar, operatörler, büyük kargo firmaları ve
+  ülke çapındaki kamu sistemleri. Modelin kaçırabildiği kısa adlar (`Akbank`, `TEB`) için.
 - **Çözümleme** (`src/trpii/resolve`): çakışan adaylar tür önceliğine göre birleştirilir;
   yapısal türlerde kurallar kazanır.
+
+## Kullanım
+
+```python
+from trpii import Session
+
+session = Session("models/berturk-v4")
+prompt = session.mask("Ben Ahmet Yılmaz, numaram 0532 123 45 67")
+# "Ben [KISI_1], numaram [TELEFON_1]"        -> dil modeline bu gider
+answer = session.restore("Merhaba [KISI_1]!")
+# "Merhaba Ahmet Yılmaz!"
+```
+
+- Aynı değer, oturum boyunca aynı yer tutucuyu alır. Gerçek değerler yalnızca bellekte tutulur.
+- `session.stream()`: parça parça gelen cevapta ortadan bölünmüş yer tutucuları da geri yükler.
+- `session.audit(cevap)`: dil modelinin cevabında açıkta kalan kişisel veriyi bulur.
+- `Session(..., labels=[...], allow=[...])`: yalnız seçilen türleri maskeler, verilen değerleri atlar.
+
+Komut satırı ve yerel demo:
+
+```bash
+trpii mask "Akbank'tan aradılar" --model models/berturk-v4
+trpii demo --model models/berturk-v4
+```
+
+Model verilmezse yalnızca yapısal türler ve sözlükteki kurumlar bulunur; kişi adları ve adresler kaçar.
+Aynı kişinin farklı yazımları ("Ahmet Yılmaz", "Ahmet") şimdilik ayrı yer tutucu alır.
 
 ## Sonuçlar
 
 250 örneklik test seti ([etiketleme rehberi v1.3](data/ANNOTATION_GUIDELINES.md)), model `berturk-v4`.
 Sağlaması tutmayan numaralar (`gecersiz`) değerlendirme dışı. Köşeli parantez içi: bootstrap %95 güven aralığı.
 
-| | yalnız kurallar (250) | kurallar + model (250) | kurallar + model, yalnız yeni 130 |
+| 250 örnek | yalnız kurallar | kurallar + model | kurallar + model + sözlük (varsayılan) |
 |---|---|---|---|
-| micro F1 (tam eşleşme) | 0.510 | **0.974** [0.959, 0.986] | 0.979 [0.958, 0.996] |
-| karakter maskeleme recall | 0.336 | **0.985** [0.973, 0.994] | 0.988 [0.972, 0.998] |
-| belge sızıntı oranı ↓ | 0.926 | **0.068** [0.033, 0.109] | 0.046 [0.011, 0.093] |
+| micro F1 (tam eşleşme) | 0.510 | 0.974 [0.959, 0.986] | **0.973** [0.958, 0.986] |
+| karakter maskeleme recall | 0.336 | 0.985 [0.973, 0.994] | **0.985** [0.973, 0.995] |
+| belge sızıntı oranı ↓ | 0.926 | 0.068 [0.033, 0.109] | **0.062** [0.029, 0.101] |
 
 Belge sızıntı oranı: en az bir kişisel verisi kaçırılan belgelerin, kişisel veri içeren belgelere oranı.
-Son sütun, kurallar yazılırken ve model seçilirken hiç kullanılmamış örneklerdir.
+Kurallar yazılırken ve model seçilirken hiç kullanılmamış 130 örnekte (sözlüksüz): micro F1 0.979
+[0.958, 0.996], belge sızıntı oranı 0.046 [0.011, 0.093].
 
-Tür bazında F1 (kurallar + model, 250 örnek):
+Sözlük, dev setindeki sonuca göre eklendi (F1 0.980 → 0.982). Test setinde F1 neredeyse aynı kalıyor;
+`KURUM` recall'ünü 0.93'ten 0.95'e çıkarıyor, precision'ı 0.89'dan 0.87'ye indiriyor.
+
+Tür bazında F1 (varsayılan ayar, 250 örnek):
 
 | tür | F1 | destek | | tür | F1 | destek |
 |---|---|---|---|---|---|---|
@@ -59,6 +95,8 @@ Tür bazında F1 (kurallar + model, 250 örnek):
 - İlk 120 test örneği kural katmanı yazılırken görüldü; bu yüzden yeni 130 örnek ayrıca raporlanıyor.
 - En zayıf tür `KURUM`. Kargo, eğitim ve kamu sistemi kurumlarında test havuzunda yalnızca 1-2 farklı ad var.
 - Kısmi yazılmış kart ve IBAN numaraları kaçabiliyor.
+- Yazıyla söylenen numaralar yalnızca üretilmiş okunuşlarla sınandı; yukarıdaki skorlara dahil
+  değil. Gerçek konuşma tanıma çıktısında henüz ölçülmedi.
 
 ## Veri
 
