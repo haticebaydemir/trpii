@@ -24,31 +24,41 @@ Bir metindeki 14 türde kişisel veriyi karakter konumlarıyla bulur:
 
 ## Sonuçlar
 
-Elle incelenmiş test seti v1 (120 örnek, [etiketleme rehberi v1.2](data/ANNOTATION_GUIDELINES.md)).
-Sağlaması tutmayan numaralar (`gecersiz`) değerlendirme dışı. Parantez içi: bootstrap %95 güven aralığı.
+250 örneklik test seti ([etiketleme rehberi v1.3](data/ANNOTATION_GUIDELINES.md)), model `berturk-v4`.
+Sağlaması tutmayan numaralar (`gecersiz`) değerlendirme dışı. Köşeli parantez içi: bootstrap %95 güven aralığı.
 
-| | yalnız kurallar | kurallar + model |
-|---|---|---|
-| micro F1 (tam eşleşme) | 0.502 | **0.943** [0.912, 0.971] |
-| karakter maskeleme recall | 0.298 | **0.962** [0.929, 0.985] |
-| belge sızıntı oranı ↓ | 0.899 | **0.157** [0.079, 0.241] |
+| | yalnız kurallar (250) | kurallar + model (250) | kurallar + model, yalnız yeni 130 |
+|---|---|---|---|
+| micro F1 (tam eşleşme) | 0.510 | **0.974** [0.959, 0.986] | 0.979 [0.958, 0.996] |
+| karakter maskeleme recall | 0.336 | **0.985** [0.973, 0.994] | 0.988 [0.972, 0.998] |
+| belge sızıntı oranı ↓ | 0.926 | **0.068** [0.033, 0.109] | 0.046 [0.011, 0.093] |
 
 Belge sızıntı oranı: en az bir kişisel verisi kaçırılan belgelerin, kişisel veri içeren belgelere oranı.
+Son sütun, kurallar yazılırken ve model seçilirken hiç kullanılmamış örneklerdir.
 
-Tür bazında (kurallar + model): `KISI` 0.93 · `KURUM` 0.85 · `ADRES` 0.97 · yapısal türlerin
-çoğu 1.00; `IBAN` 0.91 ve `KART` 0.86 (kaçanlar kısmi numaralar).
+Tür bazında F1 (kurallar + model, 250 örnek):
 
-Kamu figürlerini (`kamu`: tarihi kişi, sanatçı) maskelemek bir politika kararıdır;
-onlar da dışarıda bırakılınca micro F1 0.940, belge sızıntısı 0.125.
+| tür | F1 | destek | | tür | F1 | destek |
+|---|---|---|---|---|---|---|
+| `KISI` | 0.98 | 184 | | `DOGUM_TARIHI` | 1.00 | 14 |
+| `KURUM` | 0.91 | 73 | | `PLAKA` | 1.00 | 14 |
+| `TELEFON` | 0.98 | 33 | | `KART` | 0.92 | 7 |
+| `ADRES` | 1.00 | 28 | | `VKN` | 1.00 | 7 |
+| `EPOSTA` | 1.00 | 26 | | `PASAPORT` | 1.00 | 5 |
+| `TCKN` | 1.00 | 23 | | `IP` | 1.00 | 4 |
+| `IBAN` | 0.97 | 20 | | | | |
 
 ### Sınırlamalar
 
-- **Test seti küçük** (120 örnek); güven aralıkları geniş.
-- **Test metinleri de sentetik**: LLM'in yazdığı şablonlar, elle incelenmiş. Gerçek kullanıcı
+- **Test metinleri sentetik**: LLM'in yazdığı şablonlar, kodla doldurulmuş değerler. Gerçek kullanıcı
   metinlerinde sonuçların daha düşük olması beklenir.
-- Kural katmanı yazılırken test seti görüldü; bundan sonraki ayarlar ayrı bir dev setinde yapılacak.
-- Bilinen zayıf noktalar: ad olarak da kullanılan sözcükler (`gül`, `umut`) küçük harfle
-  yazıldığında, kişi adı içeren okul adları, kısmi kart/IBAN numaraları.
+- **Etiketler şablondan otomatik gelir**, ardından tek kişi tarafından gözden geçirilmiştir;
+  ikinci etiketleyici ve uyum skoru yok.
+- **Test seti küçük** (250 örnek). `KART`, `VKN`, `PASAPORT` ve `IP` gibi türlerde 10'dan az örnek var;
+  bu türlerin skorları kesin sayılmamalı.
+- İlk 120 test örneği kural katmanı yazılırken görüldü; bu yüzden yeni 130 örnek ayrıca raporlanıyor.
+- En zayıf tür `KURUM`. Kargo, eğitim ve kamu sistemi kurumlarında test havuzunda yalnızca 1-2 farklı ad var.
+- Kısmi yazılmış kart ve IBAN numaraları kaçabiliyor.
 
 ## Veri
 
@@ -56,7 +66,7 @@ Eğitim verisi şablonla üretilir: LLM kişisel veri yerine yer tutucu yazar
 (`Sayın {KISI_1}, {IBAN_1} hesabınıza…`), kod bunları sahte ama geçerli değerlerle doldurur.
 Böylece etiketler birebir doğrudur ve gerçek kişisel veri hiç kullanılmaz.
 
-- İsim ve kurum havuzları train/test olarak ayrılır; test setindeki adlar eğitimde görülmez.
+- İsim ve kurum havuzları train/dev/test olarak ayrılır (70/10/20); test setindeki adlar eğitimde görülmez.
 - Doğrulama payı **şablona göre** ayrılır; aynı şablonun kopyaları iki tarafa düşmez.
 - Kurala uymayan şablonlar (yer tutucusuz yazılmış numara ya da ad) otomatik elenir.
 - Stil dönüşümleri: ASCII yazım, küçük harf, günlük dil, yazım hatası; ünlü uyumuna göre ek düzeltme.
