@@ -29,9 +29,9 @@ def build_detector(
     model: Detector | None = None
     one_at_a_time = Lock()  # the tokenizer cannot be used by two threads at once
     if model_path is not None:
-        from trpii.model.infer import ModelDetector
+        from trpii.model.infer import load_model
 
-        model = ModelDetector(model_path).detect
+        model = load_model(model_path).detect
 
     def run(text: str) -> list[Span]:
         spans = detect(text) + spoken(text) + (transcript(text) if speech else [])

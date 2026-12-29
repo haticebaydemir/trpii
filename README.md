@@ -4,7 +4,8 @@
 *Hybrid Turkish PII detection: checksum-validated rules plus a fine-tuned BERTurk token classifier.*
 
 > 🚧 Erken sürüm. Tespit, maskeleme ve geri yükleme çalışıyor.
-> Konuşma dökümlerinde yazıyla söylenen numaralar da bulunur.
+> Konuşma dökümleri için ayrı bir mod var; başarısı yazılı metinden düşük
+> ([ölçüm](#konuşma-dökümü)).
 
 ## Ne yapıyor
 
@@ -22,6 +23,8 @@ Bir metindeki 14 türde kişisel veriyi karakter konumlarıyla bulur:
 - **Yazıyla söylenen numaralar** (`src/trpii/detect/rules/spoken.py`): konuşma dökümündeki
   "sıfır beş yüz otuz iki…" rakama çevrilip aynı kurallardan geçer (telefon, TCKN, VKN, IBAN,
   kart, doğum tarihi, "ali et gmail nokta com"). Maskelenen yer orijinal metindeki yeridir.
+- **Konuşma modu** (`src/trpii/detect/rules/transcript.py`, isteğe bağlı): konuşma tanımanın
+  böldüğü ya da yanlış biçimde yazdığı numara ve e-postaları toparlar.
 - **Sözlük** (`src/trpii/detect/lexicon`): bankalar, operatörler, büyük kargo firmaları ve
   ülke çapındaki kamu sistemleri. Modelin kaçırabildiği kısa adlar (`Akbank`, `TEB`) için.
 - **Çözümleme** (`src/trpii/resolve`): çakışan adaylar tür önceliğine göre birleştirilir;
@@ -44,6 +47,8 @@ answer = session.restore("Merhaba [KISI_1]!")
 - `session.audit(cevap)`: dil modelinin cevabında açıkta kalan kişisel veriyi bulur.
 - `Session(..., labels=[...], allow=[...])`: yalnız seçilen türleri maskeler, verilen değerleri atlar.
 - `Session(..., terms=["Proje Atlas"])`: kendi terimlerini `OZEL` olarak maskeler.
+- `Session(..., speech=True)`: metin bir konuşma dökümüyse (ör. Whisper çıktısı). Yazılı metinde
+  kullanmayın.
 - `Session.instructions()`: dil modeline yer tutucuları nasıl kullanacağını anlatan sistem metni.
 
 Komut satırı ve yerel demo:
@@ -54,6 +59,8 @@ trpii demo --model models/berturk-v4
 ```
 
 Model verilmezse yalnızca yapısal türler ve sözlükteki kurumlar bulunur; kişi adları ve adresler kaçar.
+HTTP servisi (`trpii serve`) ve LiteLLM guardrail'i: [docs/integrations.md](docs/integrations.md).
+
 ### Aynı kişi, tek numara
 
 | Metin | Yer tutucu |
@@ -98,6 +105,35 @@ Tür bazında F1 (varsayılan ayar, 250 örnek):
 | `TCKN` | 1.00 | 23 | | `IP` | 1.00 | 4 |
 | `IBAN` | 0.97 | 20 | | | | |
 
+### Konuşma dökümü
+
+Test metinleri sesli okunuşa çevrildi, Piper ile seslendirildi, `faster-whisper` (`large-v3-turbo`) ile
+yeniden yazıya döküldü. Kayıtların yarısına telefon hattı efekti uygulandı. 208 kayıt, test seti:
+
+| | yazı modu | konuşma modu |
+|---|---|---|
+| tam yakalanan kişisel veri | 0.688 [0.640, 0.732] | **0.881** [0.848, 0.912] |
+| yalnız numaralar ve e-postalar | 20/109 | **89/109** |
+| temiz ses | 0.735 | **0.892** |
+| telefon efekti | 0.635 | **0.868** |
+| fazladan işaret (toplam) | 20 | 23 |
+
+Konuşma modunda en zayıf türler `EPOSTA` (0.68) ve `TELEFON` (0.77); `TCKN` ve `IBAN` 0.94. Kurallar dev
+kayıtlarına bakılarak yazıldı, orada sonuç 0.945'ti. Whisper'ın hiç yazmadığı değerler (5 adet) hesaba
+katılmadı. Yeniden üretmek için: `python -m trpii.eval.speech` ve `scripts/speech_run.py`.
+
+### ONNX ve küçük model
+
+Model, PyTorch olmadan ONNX Runtime ile de çalışır (`onnx` ek paketi). `scripts/export_onnx.py` iki
+klasör üretir; `--model` ve `Session(...)` bu klasörleri doğrudan kabul eder.
+
+| dev seti, 194 örnek | boyut | micro F1 | belge sızıntı oranı ↓ |
+|---|---|---|---|
+| tam model (varsayılan) | 442 MB | **0.982** | **0.038** |
+| INT8 | 112 MB | 0.982 | 0.045 |
+
+Tam modelin ONNX çıktısı PyTorch ile aynıdır. INT8 test setinde ölçülmedi.
+
 ### Sınırlamalar
 
 - **Test metinleri sentetik**: LLM'in yazdığı şablonlar, kodla doldurulmuş değerler. Gerçek kullanıcı
@@ -109,8 +145,8 @@ Tür bazında F1 (varsayılan ayar, 250 örnek):
 - İlk 120 test örneği kural katmanı yazılırken görüldü; bu yüzden yeni 130 örnek ayrıca raporlanıyor.
 - En zayıf tür `KURUM`. Kargo, eğitim ve kamu sistemi kurumlarında test havuzunda yalnızca 1-2 farklı ad var.
 - Kısmi yazılmış kart ve IBAN numaraları kaçabiliyor.
-- Yazıyla söylenen numaralar yalnızca üretilmiş okunuşlarla sınandı; yukarıdaki skorlara dahil
-  değil. Gerçek konuşma tanıma çıktısında henüz ölçülmedi.
+- **Konuşma testi sentetik sesle yapıldı**: tek bir seslendirme modeli, üç farklı ses perdesi. Gerçek
+  telefon görüşmelerinde (gürültü, ağız farkı, üst üste konuşma) sonucun daha düşük olması beklenir.
 
 ## Veri
 
