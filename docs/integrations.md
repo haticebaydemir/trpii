@@ -52,6 +52,10 @@ guardrails:
   bırakabilirsiniz.
 - Cevabı geri yükleme OpenAI sohbet ve metin tamamlama biçimlerinde çalışır. Responses API ve Anthropic
   biçiminde istek maskelenir ama cevap yer tutucularla döner.
-- Görseller ve ses dosyaları taranmaz.
+- Mesajların bütün metin alanları maskelenir (düşünme metni, araç girdisi, belge ve bilinmeyen alanlar
+  dahil). Açık kalanlar yalnızca kimlikler, tür adları ve bağlantılardır.
+- Görseller, ses dosyaları ve bağlantıların (URL) içi taranmaz.
+- İsteğin `user` alanı ve araç tanımları (`tools`) olduğu gibi gider. LiteLLM `user` alanını kullanım
+  takibinde kullanır; oraya e-posta gibi kişisel veri yazmayın.
 
 LiteLLM 1.115.1 ile gerçek bir proxy üzerinde denendi.

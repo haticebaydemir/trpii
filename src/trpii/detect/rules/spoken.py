@@ -46,7 +46,7 @@ _NUMERIC_DATE_RE = re.compile(rf"(?:\w+ ){{2,4}}(?:{_YEAR_RE.pattern})")
 _BIRTH_RE = re.compile(r"dog(?:um|du)")
 
 _EMAIL_RE = re.compile(
-    r"(?<!\w)\w+(?:\s(?:nokta|alt\s(?:cizgi|tire)|tire)\s\w+)*"
+    r"(?<!\w)\w+(?:\s(?:nokta|alt\s(?:cizgi|tire)|tire)\s\w+){0,8}"
     r"\s(?:et|at|et\sisareti|kuyruklu\sa)\s\w+(?:\snokta\s(?:com|net|org|edu|gov|tr))+(?!\w)"
 )
 

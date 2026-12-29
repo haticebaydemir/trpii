@@ -25,6 +25,19 @@ Detector = Callable[[str], list[Span]]
 THRESHOLD = 0.02
 
 
+_LOWER = str.maketrans({"I": "ı", "İ": "i"})
+
+
+def _calm(text: str) -> str:
+    """A text written all in capitals, in small letters. The model saw few such texts: it takes
+    many ordinary words in capitals for names. The rules do not look at the case."""
+    letters = [c for c in text if c.isupper() or c.islower()]
+    if len(text.split()) < 3 or sum(c.isupper() for c in letters) < 0.8 * len(letters):
+        return text
+    lower = text.translate(_LOWER).lower()
+    return lower if len(lower) == len(text) else text
+
+
 def build_detector(
     model_path: str | SpanModel | None = None,
     *,
@@ -65,9 +78,9 @@ def build_detector(
         known = known_orgs(text) if lexicon else []
         if model is not None:
             with one_at_a_time:
-                found = model(text)
+                found = model(_calm(text))
             spans += drop_suffixed(text, found, known)
         spans += known
-        return resolve(whole_company_names(text, spans) if speech else spans)
+        return resolve(whole_company_names(text, spans) if speech else spans, text)
 
     return run

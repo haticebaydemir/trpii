@@ -188,6 +188,9 @@ def _texts(answer: Any, part: str) -> Iterator[tuple[Place, Any, str]]:
         for owner, name in ((body, "content"), (body, "reasoning_content"), (choice, "text")):
             if isinstance(_get(owner, name), str):
                 yield (i, name, 0), owner, name
+        old_call = _get(body, "function_call")  # the older form of a tool call
+        if isinstance(_get(old_call, "arguments"), str):
+            yield (i, "arguments", -1), old_call, "arguments"
         for n, call in enumerate(_get(body, "tool_calls") or []):
             function = _get(call, "function")
             if isinstance(_get(function, "arguments"), str):

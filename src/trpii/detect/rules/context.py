@@ -15,6 +15,7 @@ from __future__ import annotations
 import re
 from collections.abc import Iterator
 
+from trpii.detect.rules.checksums import luhn_ok
 from trpii.detect.rules.tckn import is_valid_tckn
 from trpii.normalize.fold import fold
 from trpii.types import Span
@@ -31,7 +32,11 @@ _OTHER_RE = re.compile(
 _ANNOUNCED = [
     (
         "TCKN",
-        re.compile(r"(?<![a-z])t\.? ?c\.?(?![a-z])|tckn|kimlik|(?:sigorta|sgk|uye)\w* (?:no|num)"),
+        # "T.C." has to stand right before the number: "T.C. Sağlık Bakanlığı, evrak ..." is no clue
+        re.compile(
+            r"(?<![a-z])t\.? ?c\.?(?:'\w+)?(?: ?(?:no|num)\w*)?(?: d[ae])?[ :.=]*\Z"
+            r"|tckn|kimlik|(?:sigorta|sgk|uye)\w* (?:no|num)"
+        ),
         re.compile(rf"{_START}\d{{3}}[ \-]?\d{{3}}[ \-]?\d{{3}}[ \-]?\d{{2}}{_END}"),
     ),
     (
@@ -64,7 +69,35 @@ _ALWAYS = [
     ("TELEFON", re.compile(r"(?<![\w+])\+[1-9]\d{0,2}(?:[ .\-/()]{0,2}\d){6,12}(?![\w/]|[.,]\d)")),
 ]
 
+# "+1.250.000 TL" is an amount
+_AMOUNT_RE = re.compile(
+    r"\+\d{1,3}(?:\.\d{3}){1,2}(?!\.?\d)|\+[\d.]+(?:,\d+)? ?(?:tl|lira|euro|dolar)"
+)
+_DATE_START_RE = re.compile(
+    r"\d{1,2}([./\-])\d{1,2}\1(?:19|20)\d\d(?!\d)|(?:19|20)\d\d-\d\d-\d\d(?!\d)"
+)
+
 _CHAIN_RE = re.compile(rf"{_START}(?:tr[ .\-]{{0,3}})?\d+(?:[ .\-/]{{1,3}}\d+)+{_END}")
+
+
+# What a number can be when the words after it say so: "... numaralı kredi kartım".
+_AFTER_RE = re.compile(r"['\w]* ?(?:numara\w*|nolu|no'?lu)? ?(?:\w+ )?(kart|vergi)")
+_OTHER_AFTER_RE = re.compile(
+    r"['\w]* ?(?:numara\w*|nolu|no'?lu) (?:siparis|takip|abone|fatura|kargo)"
+)
+_PHONE_NEAR_RE = re.compile(
+    r"telefon|whatsapp|gsm|numara|ulas|iletisim|arayan|arayin|(?<!\w)(?:tel|cep|hat)"
+)
+_PHONE_RE = re.compile(r"(0090|90|0)?(5\d{9}|[2-4][1-9]\d{8})")
+
+
+def _is_phone(digits: str, near: str) -> bool:
+    m = _PHONE_RE.fullmatch(digits)
+    if m is None:
+        return False
+    if m[1]:  # dialled with 0 or 90; "90" and an area code may also be the start of any number
+        return m[1] != "90" or m[2][0] == "5"
+    return m[2][0] == "5" and _PHONE_NEAR_RE.search(near) is not None
 
 
 def _separated(folded: str) -> Iterator[Span]:
@@ -72,14 +105,22 @@ def _separated(folded: str) -> Iterator[Span]:
     for m in _CHAIN_RE.finditer(folded):
         digits = re.sub(r"\D", "", m.group())
         before = folded[max(0, m.start() - _REACH) : m.start()]
-        if _OTHER_RE.search(before):
+        after = folded[m.end() : m.end() + _REACH]
+        if _OTHER_RE.search(before) or _OTHER_AFTER_RE.match(after):
             continue
+        if _DATE_START_RE.match(m.group()):  # "05.12.2026 100 TL"
+            continue
+        said = _AFTER_RE.match(after)
         label = None
         if m.group().startswith("tr"):
             label = "IBAN" if len(digits) == 24 else None
         elif len(digits) == 11 and is_valid_tckn(digits):
             label = "TCKN"
-        elif re.fullmatch(r"(?:90|0)5\d{9}", digits):
+        elif len(digits) == 16 and digits[0] in "34569" and (luhn_ok(digits) or said):
+            label = "KART"
+        elif len(digits) == 10 and said and said[1] == "vergi":
+            label = "VKN"
+        elif _is_phone(digits, before + " " + after):
             label = "TELEFON"
         else:
             sizes = {"TCKN": 11, "VKN": 10, "KART": 16, "TELEFON": 10}
@@ -94,7 +135,7 @@ def _separated(folded: str) -> Iterator[Span]:
 _SPELLED = r"(?:[a-z]\-){1,}[a-z]|(?:[a-z]\.){2,}[a-z]?\.?"
 _SPELLED_RE = re.compile(rf"(?<![\w.\-])(?:{_SPELLED})(?![\w\-]|\.\w)")
 _SPELLED_EMAIL_RE = re.compile(
-    rf"(?<![\w.\-])(?:(?:{_SPELLED}|\w+) (?:nokta|et|at|tire|alt cizgi) )*(?:{_SPELLED})"
+    rf"(?<![\w.\-])(?:(?:{_SPELLED}|\w+) (?:nokta|et|at|tire|alt cizgi) ){{0,8}}(?:{_SPELLED})"
     r"(?: (?:nokta|et|at|tire|alt cizgi) [\w\-]+(?:\.[a-z]+)*)+"
 )
 _EMPHASIS = {"evet", "hayir", "tamam", "lutfen", "himm"}
@@ -125,7 +166,11 @@ def announced(text: str) -> list[Span]:
     folded = fold(text)
     out = [*_spelled(folded), *_separated(folded)]
     for label, rx in _ALWAYS:
-        out += [Span(m.start(), m.end(), label, 0.8, "rules") for m in rx.finditer(folded)]
+        out += [
+            Span(m.start(), m.end(), label, 0.8, "rules")
+            for m in rx.finditer(folded)
+            if not _AMOUNT_RE.match(folded, m.start())
+        ]
     for label, clue, shape in _ANNOUNCED:
         for m in shape.finditer(folded):
             before = folded[max(0, m.start() - _REACH) : m.start()]

@@ -95,8 +95,8 @@ _PROVIDER = r"(?:gmail|hotmail|outlook|yahoo|icloud|yandex)"
 _EMAIL_RES = [
     # "burak alt çizgi sonmez 1979 at yandex.com", "durdana ucak. at hotmail.com"
     re.compile(
-        rf"(?<!\w)(?:[\w.]+ (?:{_UNDERSCORE}|nokta|tire) )?[\w.]+(?: \d+)? (?:et|at)"
-        rf" \w+\.{_TLD}(?!\w)"
+        rf"(?<![\w.])(?:[\w.]{{1,64}} (?:{_UNDERSCORE}|nokta|tire) )?[\w.]{{1,64}}(?: \d+)?"
+        rf" (?:et|at) \w+\.{_TLD}(?!\w)"
     ),
     # the same with "et" lost or glued: "delal alt çizgi ozkan 1988'e diljot.com"
     re.compile(
@@ -106,11 +106,11 @@ _EMAIL_RES = [
     # "elif.yilmaz.gmail.com"
     re.compile(rf"(?<![\w.@])[\w.]+\.{_PROVIDER}\.{_TLD}(?!\w)"),
     # "leyla.ahmedetmedikana.net", "leah01ethastane.net": the "@" is glued on both sides
-    re.compile(rf"(?<![\w.@])(?!www)\w+(?:\.\w*|\d)[ea]t\w{{4,}}\.{_TLD}(?!\w)"),
+    re.compile(rf"(?<![\w.@])(?!www)\w{{1,64}}(?:\.\w{{0,64}}|\d)[ea]t\w{{4,64}}\.{_TLD}(?!\w)"),
 ]
 # "furkan.unal.com adresinden", "iletişim berivan.baris.jondohum": an e-mail address without
 # its "@". A web site looks the same, so the text has to speak of an address.
-_DOTTED_RE = re.compile(r"(?<![\w.@])[a-z][\w\-]*(?:\.[a-z][\w\-]*)+(?!\w)")
+_DOTTED_RE = re.compile(r"(?<![\w.@\-])[a-z][\w\-]*(?:\.[a-z][\w\-]*)+(?!\w)")
 _MAIL_BEFORE_RE = re.compile(r"(?:mail|posta|iletisim|adres)\w*[ :]*\Z")
 _MAIL_AFTER_RE = re.compile(r"[ ,']*(?:adres|uzerinden|hesab|mail)")
 
@@ -179,7 +179,7 @@ def _numbers(folded: str) -> list[Span]:
             continue
         if label == _IBAN and (p := _IBAN_START_RE.search(folded, max(0, start - 6), start)):
             start = p.start()
-        if label == _TELEFON and (p := _PLUS_RE.search(folded, 0, start)):
+        if label == _TELEFON and (p := _PLUS_RE.search(folded, max(0, start - 6), start)):
             start = p.start()
         out.append(Span(start, end, label, 0.8, "rules"))
     return out

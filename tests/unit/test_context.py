@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+import time
+
 import pytest
 
 from trpii.detect.rules.context import announced
@@ -91,3 +93,44 @@ def test_pipeline() -> None:
     text = "TC kimlik numaram 12345678901"
     [span] = build_detector()(text)
     assert (span.label, span.start) == ("TCKN", 18)
+
+
+@pytest.mark.parametrize(
+    ("text", "label", "value"),
+    [
+        ("Bana 537.698.893.2 numarasından ulaşın", "TELEFON", "537.698.893.2"),
+        ("Tel: 0090-5328-3414-85", "TELEFON", "0090-5328-3414-85"),
+        ("Bilgi için 0212  6575  479", "TELEFON", "0212  6575  479"),
+        ("411.111.111.111.111.1 numaralı kartım", "KART", "411.111.111.111.111.1"),
+        ("938-778-408-6 vergi numaralı", "VKN", "938-778-408-6"),
+        ("doğym tarihi 11.02.1992", "DOGUM_TARIHI", "11.02.1992"),
+        ("doğum tarihi 1 Oca 1990", "DOGUM_TARIHI", "1 Oca 1990"),
+        ("ali.kaya [at] ornek [dot] com", "EPOSTA", "ali.kaya [at] ornek [dot] com"),
+    ],
+)
+def test_unusual_forms(text: str, label: str, value: str) -> None:
+    assert [(s.label, text[s.start : s.end]) for s in build_detector()(text)] == [(label, value)]
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "T.C. Bakanlığı evrak 75963327051",
+        "+8.975.152 TL arttı",
+        "05.12.2026 100 TL",
+        "53-21-23-45-67 numaralı sipariş",
+        "5333498196 numaralı sipariş nerede",
+        "değişim tarihi 11.02.2026",
+        "dolum tarihi 11.02.2026",
+    ],
+)
+def test_other_numbers(text: str) -> None:
+    assert build_detector()(text) == []
+
+
+@pytest.mark.parametrize("piece", ["a-", "a.", "abc nokta ", "12 ", "tr 1 ", "+1 ", "a.b", "0532 "])
+def test_long_text_is_not_slow(piece: str) -> None:
+    text = piece * (20_000 // len(piece))
+    start = time.perf_counter()
+    build_detector(speech=True)(text)
+    assert time.perf_counter() - start < 3  # quadratic patterns needed 3 to 15 seconds

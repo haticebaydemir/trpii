@@ -57,6 +57,39 @@ def test_nested_input_of_other_apis() -> None:
     assert masked[0]["content"][0] == {"type": "input_text", "text": "Ben [KISI_1]"}
 
 
+def test_no_field_is_forgotten() -> None:
+    name = "Ayşe Kaya"
+    signed = {"type": "thinking", "thinking": name, "signature": "abc"}
+    messages = [
+        {"role": "user", "name": name, "content": "merhaba"},
+        {"role": "assistant", "content": "tamam", "reasoning_content": name},
+        {"role": "assistant", "content": [signed], "thinking_blocks": [signed]},
+        {"role": "assistant", "content": None, "function_call": {"name": "f", "arguments": name}},
+        {
+            "role": "assistant",
+            "content": [{"type": "tool_use", "id": "t1", "name": "crm", "input": {"a": [name]}}],
+        },
+        {
+            "role": "user",
+            "content": [
+                {"type": "tool_result", "tool_use_id": "t1", "content": name},
+                {"type": "document", "title": name, "source": {"type": "text", "data": name}},
+            ],
+        },
+        {"role": "assistant", "content": "x", "a_field_of_tomorrow": {"note": name}},
+    ]
+    masked = mask_messages(Session(detector=detect), messages, instructions=False)
+    assert name not in json.dumps(masked, ensure_ascii=False)
+    assert masked[0]["name"] == "KISI_1"  # no brackets: APIs refuse them in a name
+
+
+def test_technical_fields_stay() -> None:
+    name = "Ayşe Kaya"
+    image = {"type": "image", "source": {"type": "base64", "data": name}}
+    tool = {"role": "tool", "name": name, "tool_call_id": name, "content": [image]}
+    assert mask_messages(Session(detector=detect), [tool]) == [tool]
+
+
 # ------------------------------------------------------------------- LiteLLM
 
 
@@ -154,3 +187,18 @@ def test_guardrail_failure(guardrail: Any, monkeypatch: pytest.MonkeyPatch) -> N
     with pytest.raises(RuntimeError):
         asyncio.run(guardrail.async_pre_call_hook(None, None, request_data(), "completion"))
     assert len(guardrail._store) == 0
+
+
+def test_guardrail_old_function_call(guardrail: Any) -> None:
+    from litellm.types.utils import ModelResponse
+
+    async def run() -> Any:
+        data = await guardrail.async_pre_call_hook(None, None, request_data(), "completion")
+        call = {"name": "ara", "arguments": '{"firma": "[KURUM_1]"}'}
+        message = {"role": "assistant", "content": None, "function_call": call}
+        response = ModelResponse(choices=[{"index": 0, "message": message}])
+        return await guardrail.async_post_call_success_hook(data, None, response)
+
+    answer = asyncio.run(run())
+    arguments = answer.choices[0].message.function_call.arguments
+    assert json.loads(arguments) == {"firma": 'Koç "A" Ltd'}

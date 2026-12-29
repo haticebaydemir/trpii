@@ -141,7 +141,7 @@ class Session:
     def _wanted(self, text: str) -> list[Span]:
         return [
             s
-            for s in resolve(self._detect(text) + self._terms(text))
+            for s in resolve(self._detect(text) + self._terms(text), text)
             if (self._labels is None or s.label in self._labels)
             and text[s.start : s.end] not in self._allow
         ]

@@ -19,3 +19,14 @@ jobs:
       - run: uv run ruff format --check .
       - run: uv run mypy
       - run: uv run pytest -q
+  integrations:
+    # LiteLLM and ONNX are not in the dev group, so their tests are skipped in the job above.
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v5
+        with:
+          python-version: "3.12"
+      - run: uv sync --group dev
+      - run: uv pip install litellm==1.115.1 onnx onnxruntime tokenizers numpy
+      - run: uv run --no-sync pytest -q -rs tests/unit/test_integrations.py tests/unit/test_onnx.py

@@ -12,7 +12,7 @@ import re
 import unicodedata
 
 _UNSEEN = "\u00ad\u200b\u200c\u200d\u200e\u200f\u2060\ufeff"
-_SPACES = "\u00a0\u1680\u2000-\u200a\u202f\u205f\u3000"
+_SPACES = "\t\u00a0\u1680\u2000-\u200a\u202f\u205f\u3000"
 _ODD_RE = re.compile(rf"[{_UNSEEN}{_SPACES}\u0300-\u036f\uff01-\uff5e\u2010-\u2015\u2212]")
 
 

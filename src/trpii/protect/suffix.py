@@ -44,14 +44,17 @@ class Ending(NamedTuple):
 
 _DIGITS = ["sıfır", "bir", "iki", "üç", "dört", "beş", "altı", "yedi", "sekiz", "dokuz"]
 _TENS = ["", "on", "yirmi", "otuz", "kırk", "elli", "altmış", "yetmiş", "seksen", "doksan"]
-# Names whose last "a" or "u" is followed by a soft l: "Kemal'e", "Resul'ü".
+# Words whose last "a", "o" or "u" is followed by a soft l or t: "Kemal'e", "Petrol'ü".
 _SOFT_RE = re.compile(
     r"(?:kemal|cemal|celal|hilal|bilal|nihal|zuhal|iclal|ikbal|meral|seyyal|neval|istiklal|"
-    r"resul|kabul)\Z"
+    r"resul|kabul|nebahat|seyahat|ziraat|istikbal|metal|medikal|terminal|festival|global|"
+    r"dijital|dental|final|sosyal|petrol|kontrol)\Z"
 )
 _POSSESSIVE_RE = re.compile(
     r"(?:s[ıiuü]|ğ[ıiuü]|l[ae]r[ıi]|merkezi|şirketi|kurumu|kurulu|vakfı|okulu|ofisi|ajansı|evi|"
-    r"servisi|kulübü|meclisi|sistemi|platformu|parkı|hattı|holdingi|marketi|mağazacılığı)\Z"
+    r"servisi|kulübü|meclisi|sistemi|platformu|parkı|hattı|holdingi|marketi|oteli|koleji|yönetimi|"
+    r"fonu|salonu|restoranı|kuaförü|apartmanı|bloku|bulvarı|meydanı|limanı|sahili|köyü|mektebi|"
+    r"terminali|festivali)\Z"
 )
 
 
@@ -80,7 +83,7 @@ def ending_of(value: str, label: str) -> Ending | None:
         vowel = "a" if folded[-1] == "k" else "e"  # read letter by letter: "se-ge-ka"
         return Ending(vowel, vowel)
     if _SOFT_RE.search(folded):
-        return Ending("e" if folded[-2] == "a" else "ü", "l")
+        return Ending("e" if folded[-2] == "a" else "ü", folded[-1])
     possessive = label in ("KURUM", "ADRES") and (
         folded.endswith("sepeti") or (len(parts) > 1 and bool(_POSSESSIVE_RE.search(folded)))
     )

@@ -157,23 +157,29 @@ def changed(item: Item, name: str) -> Item:
     return {**item, "text": text, "spans": spans}
 
 
+def outcomes(detector: Detector, item: Item) -> list[tuple[Item, str]]:
+    """Every annotated value, and whether it was masked: "tam", "kısmi" or "kaçan"."""
+    masked = [False] * len(item["text"])
+    for found in detector(item["text"]):
+        masked[found.start : found.end] = [True] * (found.end - found.start)
+    out = []
+    for s in item["spans"]:
+        if "gecersiz" not in (s.get("attrs") or {}):
+            words = _words(item["text"][s["start"] : s["end"]])
+            places = [(s["start"] + w.start, s["start"] + w.end) for w in words]
+            out.append((s, judge(places, masked)))
+    return out
+
+
 def row(detector: Detector, items: list[Item]) -> list[str]:
     counts: dict[str, Counter[str]] = {g: Counter() for g in [*GROUPS.values(), "numara"]}
     leaks = documents = 0
     for item in items:
-        masked = [False] * len(item["text"])
-        for found in detector(item["text"]):
-            masked[found.start : found.end] = [True] * (found.end - found.start)
-        outcomes = []
-        for s in item["spans"]:
-            if "gecersiz" in (s.get("attrs") or {}):
-                continue
-            words = _words(item["text"][s["start"] : s["end"]])
-            outcome = judge([(s["start"] + w.start, s["start"] + w.end) for w in words], masked)
+        results = outcomes(detector, item)
+        for s, outcome in results:
             counts[GROUPS.get(s["label"], "numara")][outcome] += 1
-            outcomes.append(outcome)
-        documents += bool(outcomes)
-        leaks += any(o != "tam" for o in outcomes)
+        documents += bool(results)
+        leaks += any(outcome != "tam" for _, outcome in results)
     total: Counter[str] = sum(counts.values(), Counter())
     rates = [recall(total), *(recall(c) for c in counts.values()), leaks / max(1, documents)]
     return [f"{x:.3f}" for x in rates] + [f"{needless(detector, items):.1f}"]
@@ -200,9 +206,8 @@ def main(argv: list[str] | None = None) -> int:
         lines.append(f"| {name} | " + " | ".join(row(detector, items)) + " |")
         print(lines[-1], flush=True)
         for item in items if a.problems else ():
-            hidden = [(s.start, s.end) for s in detector(item["text"])]
-            for s in item["spans"]:
-                if not any(x <= s["start"] and s["end"] <= y for x, y in hidden):
+            for s, outcome in outcomes(detector, item):
+                if outcome != "tam":
                     value = item["text"][s["start"] : s["end"]]
                     problems.append(
                         {"change": name, "label": s["label"], "value": value, "text": item["text"]}
