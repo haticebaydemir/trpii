@@ -2,6 +2,8 @@
 
 kullanım: python -m trpii.eval.errors --gold data/reviewed/test_c1c2.jsonl \\
               --pred data/pred_model.jsonl [--out hatalar.md] [--only leak]
+
+With --model instead of --pred, the whole pipeline is run on the texts first.
 """
 
 from __future__ import annotations
@@ -13,6 +15,7 @@ from pathlib import Path
 from typing import Any
 
 from trpii.eval.run import load
+from trpii.pipeline import THRESHOLD, Detector, build_detector
 
 Span = dict[str, Any]
 
@@ -56,20 +59,38 @@ def _ctx(text: str, s: Span, width: int = 40) -> str:
     return f"…{left}**[{text[a:b]}]**{right}…"
 
 
+def predict(records: list[dict[str, Any]], detector: Detector) -> dict[str, dict[str, Any]]:
+    return {
+        r["id"]: {
+            "spans": [
+                {"start": s.start, "end": s.end, "label": s.label} for s in detector(r["text"])
+            ]
+        }
+        for r in records
+    }
+
+
 def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("--gold", type=Path, required=True)
-    ap.add_argument("--pred", type=Path, required=True)
+    source = ap.add_mutually_exclusive_group(required=True)
+    source.add_argument("--pred", type=Path)
+    source.add_argument("--model")
+    ap.add_argument("--threshold", type=float, default=THRESHOLD, help="--model ile: eşik")
     ap.add_argument("--drop", default="gecersiz")
     ap.add_argument("--only", choices=["all", "leak"], default="all",
                     help="leak: yalnız kişisel verisi sızan belgeler")  # fmt: skip
     ap.add_argument("--out", type=Path, default=None)
     a = ap.parse_args(argv)
     drop = tuple(x for x in a.drop.split(",") if x)
-    pmap = {r["id"]: r for r in load(a.pred)}
+    records = load(a.gold)
+    if a.pred:
+        pmap = {r["id"]: r for r in load(a.pred)}
+    else:
+        pmap = predict(records, build_detector(a.model, threshold=a.threshold))
     counts: Counter[tuple[str, str]] = Counter()
     lines: list[str] = []
-    for g in load(a.gold):
+    for g in records:
         text = g["text"]
         dropped = [s for s in g["spans"] if any(s.get("attrs", {}).get(x) for x in drop)]
         gold = [s for s in g["spans"] if s not in dropped]

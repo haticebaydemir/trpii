@@ -52,7 +52,7 @@ _SOFT_RE = re.compile(
 )
 _POSSESSIVE_RE = re.compile(
     r"(?:s[ıiuü]|ğ[ıiuü]|l[ae]r[ıi]|merkezi|şirketi|kurumu|kurulu|vakfı|okulu|ofisi|ajansı|evi|"
-    r"servisi|kulübü|meclisi|sistemi|platformu|parkı|hattı|holdingi|marketi|oteli|koleji|yönetimi|"
+    r"servisi|kulübü|meclisi|sistemi|platformu|parkı|hattı|holdingi|marketi|oteli|koleji|kreşi|kooperatifi|laboratuvarı|yönetimi|"
     r"fonu|salonu|restoranı|kuaförü|apartmanı|bloku|bulvarı|meydanı|limanı|sahili|köyü|mektebi|"
     r"terminali|festivali)\Z"
 )

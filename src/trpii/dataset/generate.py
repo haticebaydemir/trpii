@@ -35,6 +35,7 @@ from typing import Any
 from trpii.dataset import fake
 from trpii.dataset.harmony import harmonize
 from trpii.dataset.names import FEMALE_HITAP, FEMALE_PRE, MALE_HITAP, MALE_PRE
+from trpii.protect.suffix import fit
 
 PROMPT_VERSION = "gen-v3"
 
@@ -153,7 +154,7 @@ def _value(kind: str, rng: random.Random, split: str) -> Any:
     if kind == "KISI":
         return fake.person_parts(rng, split)
     if kind == "ADRES":
-        return fake.address(rng).text
+        return fake.address(rng, split).text
     if kind == "EPOSTA":
         return fake.email(rng)
     if kind not in gen:
@@ -243,7 +244,11 @@ def fill(
         out.append(surface)
         pos += len(surface)
         if suffix:
-            fixed = styled(harmonize(surface, suffix), style)
+            if kind == "KURUM":  # "Oteli'ne", "Vakfı'na": also after a possessive
+                suffix = "'" + fit(suffix[1:], surface, kind)
+            else:
+                suffix = harmonize(surface, suffix)
+            fixed = styled(suffix, style)
             out.append(fixed)
             pos += len(fixed)
         cursor = m.end()

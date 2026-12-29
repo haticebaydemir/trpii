@@ -43,7 +43,7 @@ _MONTH = "ocak|subat|mart|nisan|mayis|haziran|temmuz|agustos|eylul|ekim|kasim|ar
 _MONTH_GAP_RE = re.compile(rf"\s+(?:{_MONTH})\s+")
 _YEAR_RE = re.compile(r"(?:bin dokuz yuz|iki bin)(?: [a-z]+){0,2}|(?:19|20)\d\d")
 _NUMERIC_DATE_RE = re.compile(rf"(?:\w+ ){{2,4}}(?:{_YEAR_RE.pattern})")
-_BIRTH_RE = re.compile(r"dog(?:um|du)")
+_BIRTH_RE = re.compile(r"\bdog(?:um|du)")
 
 _EMAIL_RE = re.compile(
     r"(?<!\w)\w+(?:\s(?:nokta|alt\s(?:cizgi|tire)|tire)\s\w+){0,8}"

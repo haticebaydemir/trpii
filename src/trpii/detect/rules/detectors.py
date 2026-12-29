@@ -298,7 +298,7 @@ _DATE_RE = re.compile(
     re.IGNORECASE,
 )
 _BIRTH_CTX = re.compile(
-    r"do[ğg](um|du)|d\.\s?t\.|d[üu]nyaya gel"
+    r"\bdo[ğg](um|du)|\bd\.\s?t\.|d[üu]nyaya gel"
     # mistyped: "doğym tarihi", "Dğoum tarihi"; not "değişim tarihi" or "dolum tarihi"
     r"|\bd(?=\w*[ğg])(?=\w*o)\w{2,4}m\w{0,2} tarih",
     re.IGNORECASE,

@@ -32,3 +32,16 @@ def test_clean_dedupes_filters_and_refills() -> None:
 def test_extract_tolerates_extra_data_and_jsonl() -> None:
     assert len(_extract_json_array('[{"text": "a"}]\n[{"text": "b"}]')) == 1
     assert len(_extract_json_array('{"text": "a"}\n{"text": "b"}\n')) == 2
+
+
+def test_held_out_templates_and_noise() -> None:
+    recs = [
+        _rec("a", "Sayın {KISI_1}, kargonuz {ADRES_1} adresine gönderildi."),
+        _rec("b", "Merhaba {KISI_1}, lütfen {TELEFON_1} numarasını arayın."),
+    ]
+    held_out = frozenset({"sayın {kisi_1}, kargonuz {adres_1} adresine gönderildi."})
+    out, stats = clean(recs, refill=9, seed=1, noise=1.0, exclude=held_out)
+    assert stats["in_test"] == 1 and stats["noisy"] == 9
+    assert "noise" not in out[0]["meta"] and len(out) == 10
+    phones = [r["text"][s["start"] : s["end"]] for r in out for s in r["spans"]][1::2]
+    assert all(sum(c.isdigit() for c in p) >= 10 for p in phones)

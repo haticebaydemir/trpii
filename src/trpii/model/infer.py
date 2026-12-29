@@ -71,6 +71,7 @@ class _Detector:
         spans = [s for s in trim(text, spans) if self._keeps(s["label"])]
         # One letter alone is not a name ("N'aber", "M-R-I").
         spans = [s for s in spans if sum(c.isalnum() for c in text[s["start"] : s["end"]]) > 1]
+        spans = [s for s in spans if not _is_particle(text, s["start"], s["end"])]
         return spans if self.threshold is None else _whole_words(text, spans)
 
     def detect(self, text: str) -> list[Span]:
@@ -78,6 +79,18 @@ class _Detector:
             Span(s["start"], s["end"], s["label"], s["score"], "model")
             for s in self.predict_spans(text)
         ]
+
+
+_PARTICLES = {"ve", "da", "de", "ki", "mi", "mı", "ile"}
+
+
+def _is_particle(text: str, start: int, end: int) -> bool:
+    """A suffix after an apostrophe or a small word alone: "Kadıköy'[de]", "Ayşe [ve] ..."."""
+    word = text[start:end]
+    if not word.isalpha() or not word.islower():
+        return False
+    after_apostrophe = start > 1 and text[start - 1] in "'’" and text[start - 2].isalnum()
+    return word in _PARTICLES or (after_apostrophe and len(word) <= 5)
 
 
 def _whole_words(text: str, spans: list[dict[str, Any]]) -> list[dict[str, Any]]:

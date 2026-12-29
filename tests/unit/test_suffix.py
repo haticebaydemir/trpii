@@ -40,6 +40,7 @@ from trpii.protect.suffix import fit
         ("Mavi Seyahat", "KURUM", "e i in te ten le"),
         ("Türkiye Petrol", "KURUM", "e ü ün de den le"),
         ("Merkez Oteli", "KURUM", "ne ni nin nde nden yle"),
+        ("Fener Kreşi", "KURUM", "ne ni nin nde nden yle"),
         ("Umut Fonu", "KURUM", "na nu nun nda ndan yla"),
         ("Atatürk Caddesi", "ADRES", "ne ni nin nde nden yle"),
         ("0532 123 45 67", "TELEFON", "ye yi nin de den yle"),

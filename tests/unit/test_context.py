@@ -122,6 +122,7 @@ def test_unusual_forms(text: str, label: str, value: str) -> None:
         "5333498196 numaralı sipariş nerede",
         "değişim tarihi 11.02.2026",
         "dolum tarihi 11.02.2026",
+        "Sayın Gündoğdu, randevunuz 18.12.2026 günü",
     ],
 )
 def test_other_numbers(text: str) -> None:

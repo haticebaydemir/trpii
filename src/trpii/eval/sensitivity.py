@@ -101,8 +101,8 @@ def main(argv: list[str] | None = None) -> int:
             parts.append(f"## {path} · {title}: {len(items)} metin\n\n")
             parts[-1] += table(model, items, speech, columns, row)
             print(parts[-1] + "\n", flush=True)
-    if a.out:
-        a.out.write_text("\n\n".join(parts) + "\n", encoding="utf-8", newline="\n")
+            if a.out:  # after every table, so that stopping early does not lose the others
+                a.out.write_text("\n\n".join(parts) + "\n", encoding="utf-8", newline="\n")
     return 0
 
 

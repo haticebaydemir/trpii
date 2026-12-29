@@ -13,6 +13,7 @@ import hashlib
 import random
 from dataclasses import dataclass
 
+from trpii.dataset import pools
 from trpii.dataset.names import FEMALE, MALE, SURNAMES, UNISEX
 from trpii.detect.rules.checksums import iban_check_digits
 
@@ -249,7 +250,7 @@ ORG_BY_KIND = {
                "Deniz Optik", "Barış Kuaför", "Ege Pastanesi", "Hamza Usta Kebap", "Nehir Fırını",
                "Papatya Çiçekçilik", "Menekşe Eczanesi"],
 }  # fmt: skip
-ORG_KINDS = ("sirket", *ORG_BY_KIND)
+ORG_KINDS = ("sirket", "marka", *ORG_BY_KIND, *pools.TYPES, *pools.KNOWN)
 
 
 # Organisations that occur in the frozen test set (v1, 120 examples) are kept out of
@@ -291,11 +292,20 @@ def organization(rng: random.Random, kind: str | None = None, split: str = "trai
     """kind: sirket or a key of ORG_BY_KIND (None = any). Respects the train/dev/test split."""
     if kind is None:
         kind = rng.choice(ORG_KINDS)
+    if kind == "marka":
+        while not org_in_split(name := pools.brand(rng), split):
+            pass
+        return name
     if kind != "sirket":
         pool = [o for o in ORG_BY_KIND[kind] if org_in_split(o, split)]
         return rng.choice(pool) if pool else _no_pool(kind, split)
     for _ in range(200):
-        name = f"{rng.choice(ORG_ROOTS)} {rng.choice(ORG_SECTORS)}"
+        shape = rng.random()
+        if shape < 0.4:
+            name = f"{rng.choice(ORG_ROOTS)} {rng.choice(ORG_SECTORS)}"
+        else:
+            first = rng.choice(surnames(split) if shape < 0.65 else pools.ROOTS)
+            name = f"{pools.brand(rng) if shape > 0.85 else first} {rng.choice(pools.SECTORS)}"
         name = f"{name} {rng.choice(ORG_SUFFIX)}".strip()
         if org_in_split(name, split):
             return name
@@ -348,7 +358,10 @@ class Address:
     ilce: str
 
 
-def address(rng: random.Random) -> Address:
+def address(rng: random.Random, split: str = "test") -> Address:
+    """Training data has its own neighbourhoods, streets and shapes (see pools.py)."""
+    if split == "train":
+        return Address(*pools.training_address(rng))
     il = rng.choice(sorted(IL_ILCE))
     ilce = rng.choice(IL_ILCE[il])
     mah = rng.choice(MAHALLE_KOK)
@@ -453,7 +466,15 @@ def _expand_org_pools() -> None:
         "sistem": ["MERNİS", "e-Tebligat", "e-Başvuru", "e-Nabız Mobil"],
         "market": [f"{r} {t}" for r in _SHOP_ROOTS for t in _SHOP_TYPES],
     }  # fmt: skip
+    # the same places and shops under the names people use for them
+    extra["market"] += [t.format(r=r) for r in pools.ROOTS for t in pools.TYPES["yeme"][-3:]]
+    for kind, short in pools.SHORT.items():
+        extra[kind] += short
+    for kind, types in pools.TYPES.items():
+        extra[kind] = [t.format(r=r) for r in pools.ROOTS for t in types]
+    extra |= pools.KNOWN
     for kind, names_ in extra.items():
+        ORG_BY_KIND.setdefault(kind, [])
         seen = {_org_key(n) for n in ORG_BY_KIND[kind]}
         for n in names_:
             k = _org_key(n)

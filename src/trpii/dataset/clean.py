@@ -6,7 +6,8 @@ without a label. Every kept template is then filled 1 + N times from the current
 pools (the original fill is not reused): no LLM call, exact labels.
 
     python -m trpii.dataset.clean data/generated/train_raw*.jsonl \\
-        --out data/generated/train_clean.jsonl --refill 4
+        --out data/generated/train_clean.jsonl --refill 4 --noise 0.45 \\
+        --exclude data/reviewed/test_all.jsonl data/generated/dev_v3_clean.jsonl
 """
 
 from __future__ import annotations
@@ -23,6 +24,7 @@ from typing import Any
 
 from trpii.dataset import fake, names
 from trpii.dataset.generate import LIT_RE, PH_RE, FillError, fill
+from trpii.dataset.noise import add_noise
 from trpii.detect import detect
 
 _FIRST = set(names.MALE) | set(names.FEMALE)
@@ -62,8 +64,23 @@ _EXTRA_ORGS = (
     "Yapı Kredi",
     # not here: words that are also ordinary Turkish (YÖK=yok, Garanti, Ziraat, GİB~gib)
 )
+# Organisations whose name is also an ordinary word.
+_WORDS = {
+    "getir",
+    "gratis",
+    "koton",
+    "file market",
+    "guven hastanesi",
+    "koru hastanesi",
+    "metro market",
+}
+# Known people whom the templates mention without a placeholder: they would be unlabelled.
+_KNOWN_PEOPLE = re.compile(
+    r"(?:Barış Manço|Baris Manco|Orhan Pamuk|Aziz Sancar|Sabahattin Ali|Cemal Süreya)"
+    r"(?!\w|(?:['’]\w+)? (?:Cad|Sok|Bulvar|Park|Meydan|Köprü|Kültür|Lise|Orta|İlk|Okul))"
+)
 _KNOWN_ORGS = sorted(
-    {n for pool in fake.ORG_BY_KIND.values() for n in pool}
+    {n for pool in fake.ORG_BY_KIND.values() for n in pool if fake._org_key(n) not in _WORDS}
     | set(fake._TEST_ORGS)
     | set(_EXTRA_ORGS),
     key=len,
@@ -111,6 +128,8 @@ def problems(template: str) -> list[str]:
     for (a, _), (b, _) in itertools.pairwise(toks):
         if a in _FIRST and (b in _LAST or b in _HITAP):
             out.append(f"literal name: {a} {b}")
+    if m := _KNOWN_PEOPLE.search(bare):
+        out.append(f"literal name: {m.group()}")
     if _PLACE_AFTER_KISI.search(template):
         out.append("KISI placeholder inside a place name")
     bare_key = fake._org_key(bare)
@@ -122,8 +141,21 @@ def problems(template: str) -> list[str]:
     return out
 
 
+def _key(template: str) -> str:
+    return re.sub(r"\s+", " ", template.strip().lower())
+
+
+def _read(paths: list[Path]) -> list[dict[str, Any]]:
+    lines = [line for p in paths for line in p.read_text(encoding="utf-8").split("\n")]
+    return [json.loads(line) for line in lines if line.strip()]
+
+
 def clean(
-    records: list[dict[str, Any]], refill: int = 0, seed: int = 0
+    records: list[dict[str, Any]],
+    refill: int = 0,
+    seed: int = 0,
+    noise: float = 0.0,
+    exclude: frozenset[str] = frozenset(),
 ) -> tuple[list[dict[str, Any]], Counter[str]]:
     rng = random.Random(seed)
     stats: Counter[str] = Counter()
@@ -135,11 +167,14 @@ def clean(
         if not isinstance(tpl, str):
             stats["no_template"] += 1
             continue
-        key = re.sub(r"\s+", " ", tpl.strip().lower())
+        key = _key(tpl)
         if key in seen:
             stats["duplicate"] += 1
             continue
         seen.add(key)
+        if key in exclude:
+            stats["in_test"] += 1
+            continue
         if len(tpl.strip()) < 15:
             stats["too_short"] += 1
             continue
@@ -157,14 +192,16 @@ def clean(
             except FillError:
                 stats["refill_error"] += 1
                 continue
-            out.append(
-                {
-                    "id": f"{r['id']}-r{k}",
-                    "text": f.text,
-                    "spans": _merge_adjacent_kisi(f.text, f.spans),
-                    "meta": {**meta, "refill": k},
-                }
-            )
+            rec = {
+                "id": f"{r['id']}-r{k}",
+                "text": f.text,
+                "spans": _merge_adjacent_kisi(f.text, f.spans),
+                "meta": {**meta, "refill": k},
+            }
+            if k and rng.random() < noise:  # the first copy stays clean
+                rec = add_noise(rec, rng)
+                stats["noisy"] += 1
+            out.append(rec)
             stats["filled"] += 1
     return out, stats
 
@@ -175,12 +212,15 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--out", type=Path, required=True)
     ap.add_argument("--refill", type=int, default=0, help="şablon başına EK doldurma (toplam 1+N)")
     ap.add_argument("--seed", type=int, default=0)
+    ap.add_argument(
+        "--exclude", nargs="*", type=Path, default=[], help="şablonları eğitime girmeyecek dosyalar"
+    )
+    ap.add_argument("--noise", type=float, default=0.0, help="özensiz yazılan kopyaların payı")
     ap.add_argument("--show", type=int, default=5, help="elenen örneklerden kaç tanesi gösterilsin")
     a = ap.parse_args(argv)
-    records: list[dict[str, Any]] = []
-    for p in a.inputs:
-        with p.open(encoding="utf-8") as f:
-            records += [json.loads(line) for line in f if line.strip()]
+    records = _read(a.inputs)
+    held_out = [r.get("meta", {}).get("template") for r in _read(a.exclude)]
+    exclude = frozenset(_key(t) for t in held_out if isinstance(t, str))
     shown = 0
     for r in records:
         tpl = r.get("meta", {}).get("template", "")
@@ -188,7 +228,7 @@ def main(argv: list[str] | None = None) -> int:
         if why and shown < a.show:
             print(f"ELENDİ {r['id']}: {'; '.join(why)}")
             shown += 1
-    out, stats = clean(records, a.refill, a.seed)
+    out, stats = clean(records, a.refill, a.seed, a.noise, exclude)
     a.out.parent.mkdir(parents=True, exist_ok=True)
     with a.out.open("w", encoding="utf-8") as f:
         for r in out:
