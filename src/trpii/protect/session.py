@@ -21,7 +21,7 @@ from threading import Lock
 
 from trpii.detect.lexicon.terms import term_finder
 from trpii.normalize.fold import fold
-from trpii.pipeline import Detector, build_detector
+from trpii.pipeline import THRESHOLD, Detector, build_detector
 from trpii.protect.people import People, relation
 from trpii.protect.suffix import fit
 from trpii.protect.tokens import OPEN_TAIL_RE, TOKEN_AND_SUFFIX_RE, TOKEN_RE, Key, key_of
@@ -60,6 +60,7 @@ class Session:
         link_people: bool = True,
         speech: bool = False,
         fit_suffixes: bool = True,
+        threshold: float | None = THRESHOLD,
     ) -> None:
         """
         labels: mask only these types (default: all).
@@ -67,14 +68,15 @@ class Session:
         terms: your own words to mask as OZEL, e.g. {"Proje Atlas"}, in any letter case.
         link_people: give "Ahmet Yılmaz" and "Ahmet" the same number (see protect/people.py).
         speech: the texts are speech transcripts (see detect/rules/transcript.py).
+        threshold: 0 to 1; a low value leaks less and masks more (see pipeline.build_detector).
         fit_suffixes: when restoring, turn "[KISI_1]'a" into "Ayşe'ye" and not "Ayşe'a". A form
             that stood in a text we masked is not touched, so restore(mask(text)) == text.
         """
         if model_path is not None and detector is not None:
             raise ValueError("give model_path or detector, not both")
-        if speech and detector is not None:
-            raise ValueError("speech has no effect on your own detector")
-        self._detect = detector or build_detector(model_path, speech=speech)
+        if detector is not None and (speech or threshold != THRESHOLD):
+            raise ValueError("speech and threshold have no effect on your own detector")
+        self._detect = detector or build_detector(model_path, speech=speech, threshold=threshold)
         self._labels = frozenset(labels) if labels is not None else None
         self._allow = frozenset(allow)
         self._terms = term_finder(terms)

@@ -24,13 +24,25 @@ _AMOUNT_RE = re.compile(r"\d{1,3}(?:\.\d{3})+(?:,\d+)?(?= ?(?:tl|lira|euro|dolar
 # "TR 79 ...", also misheard: "TV 81 ...", "de R41 ...", "E60 ...".
 _IBAN_START_RE = re.compile(r"(?<!\w)(?:t[a-z]|d[ea] ?r|[a-z])[ \-]*\Z")
 
+_PLUS_RE = re.compile(r"(?:\+|(?<!\w)arti) ?\Z")
+# "12 milyar 345 milyon 678 bin 901" for 12345678901
+_LARGE_RE = re.compile(
+    r"(?<![\d.])(\d{1,3}) milyar(?: (\d{1,3}) milyon)?(?: (\d{1,3}) bin)?(?: (\d{1,3}))?(?!\d|\.\d)"
+    r"(?! ?(?:tl|lira|euro|dolar))"
+)
+
 _NUMBER = r"(?:\w* ?(?:no|num|numara\w*|kod\w*)\b)?"
 _IBAN, _TCKN, _VKN, _KART, _TELEFON = "IBAN", "TCKN", "VKN", "KART", "TELEFON"
 _NOT_PERSONAL = "-"
 # What the words before a number say about it. The match closest to the number decides.
 _BEFORE = [
     (_IBAN, re.compile(r"i-?ban\w*")),
-    (_TCKN, re.compile(r"(?<![a-z])t\.? ?c(?![a-z])|tece[kl]?(?![a-z])|kimlik")),
+    (
+        _TCKN,
+        re.compile(
+            r"(?<![a-z])t\.? ?c(?![a-z])|tece[kl]?(?![a-z])|kimlik|(?:sigorta|sgk|uye)\w* num"
+        ),
+    ),
     # "VKN" is heard as a word: "ve kene", "bekine", "bekleni", "beklenek".
     (_VKN, re.compile(r"vergi|vkn|(?<!\w)(?:bek(?:le)?|k)[ei]?n[ei]k?(?= *\Z)")),
     (_KART, re.compile(r"kart")),
@@ -79,6 +91,7 @@ _PASSPORT_RE = re.compile(r"(?<!\w)[a-z]{1,2}[ \-]?\d(?:[ \-.]?\d){6,10}(?!\d)")
 
 _TLD = r"(?:com|net|org|edu|gov)(?:\.tr)?"
 _UNDERSCORE = r"alt ?cizgi\w*"
+_PROVIDER = r"(?:gmail|hotmail|outlook|yahoo|icloud|yandex)"
 _EMAIL_RES = [
     # "burak alt çizgi sonmez 1979 at yandex.com", "durdana ucak. at hotmail.com"
     re.compile(
@@ -90,6 +103,10 @@ _EMAIL_RES = [
         rf"(?<!\w)\w+ {_UNDERSCORE}(?:'\w+)?(?: \w+)?(?: \d+(?:'\w+)?)?"
         rf" (?:et ?|at ?)?\w+\.{_TLD}(?!\w)"
     ),
+    # "elif.yilmaz.gmail.com"
+    re.compile(rf"(?<![\w.@])[\w.]+\.{_PROVIDER}\.{_TLD}(?!\w)"),
+    # "leyla.ahmedetmedikana.net", "leah01ethastane.net": the "@" is glued on both sides
+    re.compile(rf"(?<![\w.@])(?!www)\w+(?:\.\w*|\d)[ea]t\w{{4,}}\.{_TLD}(?!\w)"),
 ]
 # "furkan.unal.com adresinden", "iletişim berivan.baris.jondohum": an e-mail address without
 # its "@". A web site looks the same, so the text has to speak of an address.
@@ -121,8 +138,12 @@ def _label(folded: str, chain: _Chain) -> str | None:
         if label != _NOT_PERSONAL
         or len(before) - m.end() <= (15 if re.search("no|num|kod", m.group()) else 3)
     ]
-    clues = [label for _, label in sorted(hits, reverse=True)][:1]
+    clues = [label for _, label in sorted(hits, reverse=True)]
+    # "kimlik numaram": the nearest word says "a number", the one before it says which.
+    clues = clues[: 2 if clues[:1] == [_TELEFON] else 1]
     clues += [label for label, rx in _AFTER if rx.match(after)]
+    if _PLUS_RE.search(before) and 9 <= n <= 15:
+        return _TELEFON
     if n >= 20 or (n >= 18 and _IBAN_START_RE.search(before)):
         return _IBAN  # nothing else is this long
     if n == 11 and is_valid_tckn(chain.digits) and _NOT_PERSONAL not in clues:
@@ -141,9 +162,14 @@ def _label(folded: str, chain: _Chain) -> str | None:
 
 def _numbers(folded: str) -> list[Span]:
     out = []
-    for m in _CHAIN_RE.finditer(folded):
+    large = [
+        (m, m[1] + "".join((part or "").zfill(3) for part in m.groups()[1:]))
+        for m in _LARGE_RE.finditer(folded)
+    ]
+    plain = [(m, re.sub(r"\D", "", m.group())) for m in _CHAIN_RE.finditer(folded)]
+    for m, digits in large + plain:
         start, end = m.span()
-        chain = _Chain(re.sub(r"\D", "", m.group()), start, end)
+        chain = _Chain(digits, start, end)
         if len(chain.digits) < 9 or _DATE_START_RE.match(m.group()):
             continue
         if _AMOUNT_RE.match(folded, start):
@@ -152,6 +178,8 @@ def _numbers(folded: str) -> list[Span]:
         if label is None:
             continue
         if label == _IBAN and (p := _IBAN_START_RE.search(folded, max(0, start - 6), start)):
+            start = p.start()
+        if label == _TELEFON and (p := _PLUS_RE.search(folded, 0, start)):
             start = p.start()
         out.append(Span(start, end, label, 0.8, "rules"))
     return out

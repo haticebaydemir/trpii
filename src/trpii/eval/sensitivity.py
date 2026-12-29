@@ -3,8 +3,9 @@
     python -m trpii.eval.sensitivity data/generated/dev_v3_clean.jsonl \
         --external data/external/dialogpii --model models/berturk-v4 --out data/sensitivity.md
 
-Every row is one ``threshold`` of the model (see trpii/model/infer.py). Only development data is
-read. "Gereksiz" counts the masked words that nobody annotated, for every 1000 words.
+Give several models to see whether the best threshold depends on the training seed. Every row
+is one ``threshold`` of the model (see trpii/model/infer.py). Only development data is read.
+"Gereksiz" counts the masked words that nobody annotated, for every 1000 words.
 """
 
 from __future__ import annotations
@@ -25,7 +26,7 @@ from trpii.pipeline import Detector, build_detector
 
 Item = dict[str, Any]
 Row = Callable[[Detector, list[Item]], list[str]]
-THRESHOLDS = [None, 0.5, 0.3, 0.2, 0.1, 0.05, 0.02, 0.01]
+THRESHOLDS = [None, 0.1, 0.05, 0.02, 0.01, 0.005, 0.002, 0.001]
 
 
 def needless(detector: Detector, items: list[Item]) -> float:
@@ -59,11 +60,25 @@ OWN = ["F1", "belge sızıntı oranı ↓", "gereksiz ↓"]
 OTHER = ["tam maskelenen", "kişi adı", "gereksiz ↓"]
 
 
+def table(model: _Detector, items: list[Item], speech: bool, columns: list[str], row: Row) -> str:
+    # The network runs once for every text; only the decision changes between the rows.
+    network = model.probabilities
+    model.probabilities = cache(network)  # type: ignore[method-assign]
+    lines = ["| eşik | " + " | ".join(columns) + " |", "|---|" + "---|" * len(columns)]
+    for threshold in THRESHOLDS:
+        model.threshold = threshold
+        detector = cache(build_detector(model, speech=speech))
+        name = "yok" if threshold is None else f"{threshold:g}"
+        lines.append(f"| {name} | " + " | ".join(row(detector, items)) + " |")
+    model.probabilities = network  # type: ignore[method-assign]
+    return "\n".join(lines)
+
+
 def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(prog="python -m trpii.eval.sensitivity")
     ap.add_argument("gold", type=Path)
     ap.add_argument("--external", type=Path)
-    ap.add_argument("--model", required=True)
+    ap.add_argument("--model", action="append", required=True)
     ap.add_argument("--out", type=Path)
     a = ap.parse_args(argv)
 
@@ -78,25 +93,14 @@ def main(argv: list[str] | None = None) -> int:
             items = read_jsonl(a.external / f"{name}.jsonl")
             sets.append((title, items, speech, OTHER, external_row))
 
-    model = load_model(a.model)
-    assert isinstance(model, _Detector)
-    # The network runs once for every text; only the decision changes between the rows.
-    model.probabilities = cache(model.probabilities)  # type: ignore[method-assign]
     parts = []
-    for title, items, speech, columns, row in sets:
-        lines = [
-            f"## {title}: {len(items)} metin",
-            "",
-            "| eşik | " + " | ".join(columns) + " |",
-            "|---|" + "---|" * len(columns),
-        ]
-        for threshold in THRESHOLDS:
-            model.threshold = threshold
-            detector = cache(build_detector(model, speech=speech))
-            name = "yok (şimdiki)" if threshold is None else f"{threshold:g}"
-            lines.append(f"| {name} | " + " | ".join(row(detector, items)) + " |")
-        parts.append("\n".join(lines))
-        print(parts[-1] + "\n", flush=True)
+    for path in a.model:
+        model = load_model(path)
+        assert isinstance(model, _Detector)
+        for title, items, speech, columns, row in sets:
+            parts.append(f"## {path} · {title}: {len(items)} metin\n\n")
+            parts[-1] += table(model, items, speech, columns, row)
+            print(parts[-1] + "\n", flush=True)
     if a.out:
         a.out.write_text("\n\n".join(parts) + "\n", encoding="utf-8", newline="\n")
     return 0

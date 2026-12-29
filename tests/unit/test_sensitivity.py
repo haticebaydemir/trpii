@@ -69,6 +69,6 @@ def test_main(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     args = [str(tmp_path / "gold.jsonl"), "--external", str(tmp_path), "--model", "x"]
     assert sensitivity.main([*args, "--out", str(out)]) == 0
     text = out.read_text(encoding="utf-8")
-    assert "| yok (şimdiki) | 0.000 | 1.000 | 0.0 |" in text
-    assert "| 0.2 | 1.000 | 0.000 | 0.0 |" in text
-    assert "| 0.2 | 1.000 | 1.000 | 0.0 |" in text
+    assert "| yok | 0.000 | 1.000 | 0.0 |" in text
+    assert "| 0.1 | 1.000 | 0.000 | 0.0 |" in text
+    assert "| 0.1 | 1.000 | 1.000 | 0.0 |" in text

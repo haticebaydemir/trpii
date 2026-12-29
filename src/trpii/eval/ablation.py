@@ -25,7 +25,7 @@ from trpii.types import Span
 Record = dict[str, Any]
 Scores = tuple[float, float, float]  # F1, masked characters, documents with a leak
 
-FULL = "kurallar + model + sözlük"
+FULL = "kurallar + model + sözlük + düşük eşik (varsayılan)"
 
 
 def model_only(path: str) -> Detector:
@@ -46,7 +46,8 @@ WITHOUT_MODEL: dict[str, Callable[[], Detector]] = {
 }
 WITH_MODEL: dict[str, Callable[[str], Detector]] = {
     "yalnız model": model_only,
-    "kurallar + model": lambda path: build_detector(path, lexicon=False),
+    "kurallar + model": lambda path: build_detector(path, lexicon=False, threshold=None),
+    "kurallar + model + sözlük": lambda path: build_detector(path, threshold=None),
     FULL: build_detector,
 }
 

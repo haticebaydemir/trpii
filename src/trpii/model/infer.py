@@ -69,6 +69,8 @@ class _Detector:
         keys = sorted(chosen)
         spans = spans_from_tags(keys, [chosen[k][1] for k in keys], [chosen[k][2] for k in keys])
         spans = [s for s in trim(text, spans) if self._keeps(s["label"])]
+        # One letter alone is not a name ("N'aber", "M-R-I").
+        spans = [s for s in spans if sum(c.isalnum() for c in text[s["start"] : s["end"]]) > 1]
         return spans if self.threshold is None else _whole_words(text, spans)
 
     def detect(self, text: str) -> list[Span]:
@@ -197,7 +199,7 @@ def _onnx_folder(path: str) -> Path:
     raise FileNotFoundError(f"model.onnx not found in {path}")
 
 
-def load_model(path: str) -> SpanModel:
+def load_model(path: str, threshold: float | None = None) -> SpanModel:
     """PyTorch or ONNX, depending on what the folder holds.
 
     A Hugging Face name uses PyTorch when it is installed, and ONNX otherwise.
@@ -206,7 +208,9 @@ def load_model(path: str) -> SpanModel:
         use_onnx = (Path(path) / "model.onnx").is_file()
     else:
         use_onnx = find_spec("torch") is None or find_spec("transformers") is None
-    return OnnxDetector(path) if use_onnx else ModelDetector(path)
+    model = OnnxDetector(path) if use_onnx else ModelDetector(path)
+    model.threshold = threshold
+    return model
 
 
 __all__ = ["TAGS", "ModelDetector", "OnnxDetector", "SpanModel", "load_model"]
