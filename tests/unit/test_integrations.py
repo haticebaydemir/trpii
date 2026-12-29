@@ -202,3 +202,46 @@ def test_guardrail_old_function_call(guardrail: Any) -> None:
     answer = asyncio.run(run())
     arguments = answer.choices[0].message.function_call.arguments
     assert json.loads(arguments) == {"firma": 'Koç "A" Ltd'}
+
+
+@pytest.mark.parametrize(("allowed", "seen"), [(True, True), (False, False), (["ara"], True)])
+@pytest.mark.parametrize("stream", [False, True])
+def test_guardrail_tools(
+    monkeypatch: pytest.MonkeyPatch, allowed: Any, seen: bool, stream: bool
+) -> None:
+    pytest.importorskip("litellm")
+    from litellm.types.utils import ModelResponse, ModelResponseStream
+
+    from trpii.integrations import litellm as module
+
+    monkeypatch.setattr(module, "build_detector", lambda path, speech: detect)
+    guard: Any = module.TrpiiGuardrail(guardrail_name="trpii", restore_tools=allowed)
+
+    def call(index: int, name: str | None, arguments: str) -> dict[str, Any]:
+        function = {"name": name, "arguments": arguments}
+        return {"index": index, "id": str(index), "type": "function", "function": function}
+
+    async def chunks() -> AsyncIterator[Any]:
+        for calls in (
+            [call(0, "ara", '{"q": "[KISI'), call(1, "web", '{"q": "[KI')],
+            [call(0, None, '_1]"}'), call(1, None, 'SI_1]"}')],
+        ):
+            yield ModelResponseStream(choices=[{"index": 0, "delta": {"tool_calls": calls}}])
+
+    async def run() -> list[str]:
+        data = await guard.async_pre_call_hook(None, None, request_data(), "completion")
+        if stream:
+            out = ["", ""]
+            hook = guard.async_post_call_streaming_iterator_hook(None, chunks(), data)
+            async for chunk in hook:
+                for c in chunk.choices[0].delta.tool_calls or []:
+                    out[c.index] += c.function.arguments
+            return out
+        calls = [call(i, n, '{"q": "[KISI_1]"}') for i, n in enumerate(("ara", "web"))]
+        message = {"role": "assistant", "content": None, "tool_calls": calls}
+        response = ModelResponse(choices=[{"index": 0, "message": message}])
+        response = await guard.async_post_call_success_hook(data, None, response)
+        return [c.function.arguments for c in response.choices[0].message.tool_calls]
+
+    full, hidden = '{"q": "Ayşe Kaya"}', '{"q": "[KISI_1]"}'
+    assert asyncio.run(run()) == [full if seen else hidden, full if allowed is True else hidden]

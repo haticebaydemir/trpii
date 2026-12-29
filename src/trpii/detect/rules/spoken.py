@@ -31,7 +31,8 @@ _TENS = {
 }  # fmt: skip
 _WORDS = sorted([*_UNITS, *_TENS, "sifir", "yuz", "bin", "cift", "arti"], key=len, reverse=True)
 _WORD_RE = re.compile("|".join(_WORDS))
-_TOKEN = rf"(?:{'|'.join(_WORDS)}|\d+)"
+# Digits only as a whole: split at will, 30 of them would keep the pattern busy for hours.
+_TOKEN = rf"(?:{'|'.join(_WORDS)}|\d+(?!\d))"
 _TOKEN_RE = re.compile(_TOKEN)
 # Pauses and hesitation between two parts of one number.
 _GAP = r"[\s,.\-]*(?:(?:i{2,}|e{2,}|h?mm+|sey)[\s,.]+)*"

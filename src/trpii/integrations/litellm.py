@@ -19,7 +19,7 @@ from __future__ import annotations
 
 import asyncio
 from collections import OrderedDict
-from collections.abc import AsyncGenerator, Iterable, Iterator
+from collections.abc import AsyncGenerator, Callable, Iterable, Iterator
 from copy import deepcopy
 from typing import Any
 from uuid import uuid4
@@ -29,6 +29,7 @@ from litellm.integrations.custom_guardrail import CustomGuardrail
 from trpii.integrations.messages import in_json, look_ahead, mask_content, mask_messages
 from trpii.pipeline import build_detector
 from trpii.protect import Session, StreamRestorer
+from trpii.protect.links import Links
 from trpii.protect.store import SessionStore
 
 _ID = "litellm_call_id"
@@ -47,14 +48,25 @@ class TrpiiGuardrail(CustomGuardrail):
         terms: Iterable[str] = (),
         speech: bool = False,
         instructions: bool = True,
+        links: Iterable[str] = (),
+        restore_tools: bool | Iterable[str] = True,
         **kwargs: Any,
     ) -> None:
+        """
+        links: sites whose links may hold original values (see protect/links.py).
+        restore_tools: the tools that get original values in their arguments: all (True), none
+            (False), or a list of names. The others get placeholders.
+        """
+        self._tools = restore_tools if isinstance(restore_tools, bool) else frozenset(restore_tools)
         detector = build_detector(model_path, speech=speech)
         labels = None if labels is None else list(labels)
-        allow, terms = list(allow), list(terms)
+        allow, terms, links = list(allow), list(terms), list(links)
+        Links(links)  # a mistake must show at the start, not at the first request
         self._instructions = instructions
         self._store = SessionStore(
-            lambda: Session(detector=detector, labels=labels, allow=allow, terms=terms),
+            lambda: Session(
+                detector=detector, labels=labels, allow=allow, terms=terms, links=links
+            ),
             max_idle=600,
         )
         # Masked answers waiting to be logged. They hold placeholders only.
@@ -65,6 +77,9 @@ class TrpiiGuardrail(CustomGuardrail):
         if isinstance(mode, list) and "logging_only" not in mode:
             kwargs["event_hook"] = [*mode, "logging_only"]
         super().__init__(**kwargs)
+
+    def _may_see(self, tool: Any) -> bool:
+        return self._tools if isinstance(self._tools, bool) else tool in self._tools
 
     def _keep_for_log(self, key: str, texts: dict[Place, str]) -> None:
         self._masked[key] = texts
@@ -110,6 +125,8 @@ class TrpiiGuardrail(CustomGuardrail):
         masked: dict[Place, str] = {}
         for place, owner, name in _texts(response, "message"):
             text = masked[place] = getattr(owner, name)
+            if place[1] == "arguments" and not self._may_see(_get(owner, "name")):
+                continue
             escape = in_json if place[1] == "arguments" else None
             setattr(owner, name, session.restore(text, escape=escape))
         self._keep_for_log(key, masked)
@@ -125,7 +142,7 @@ class TrpiiGuardrail(CustomGuardrail):
             async for chunk in response:
                 yield chunk
             return
-        restorer = _ChunkRestorer(session)
+        restorer = _ChunkRestorer(session, self._may_see)
         last = None
         async for chunk in response:
             last = restorer.restore(chunk)
@@ -202,8 +219,10 @@ def _texts(answer: Any, part: str) -> Iterator[tuple[Place, Any, str]]:
 class _ChunkRestorer:
     """Restores the chunks of one streamed answer; each choice and tool call has its own text."""
 
-    def __init__(self, session: Session) -> None:
+    def __init__(self, session: Session, may_see: Callable[[Any], bool] = lambda _: True) -> None:
         self.masked: dict[Place, str] = {}
+        self._may_see = may_see
+        self._tool: dict[Place, Any] = {}  # only the first chunk of a tool call holds its name
         self._session = session
         self._streams: dict[Place, StreamRestorer] = {}
 
@@ -218,6 +237,10 @@ class _ChunkRestorer:
         for place, owner, name in _texts(chunk, "delta"):
             text = getattr(owner, name)
             self.masked[place] = self.masked.get(place, "") + text
+            if place[1] == "arguments":
+                self._tool[place] = self._tool.get(place) or _get(owner, "name")
+                if not self._may_see(self._tool[place]):
+                    continue
             setattr(owner, name, self._stream(place).feed(text))
         for choice in getattr(chunk, "choices", None) or []:
             delta = getattr(choice, "delta", None)

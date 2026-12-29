@@ -143,3 +143,8 @@ def test_suffix_is_not_part_of_a_known_name() -> None:
     known = known_orgs(text)
     model = [Span(4, 15, "KURUM", 0.9, "model"), Span(19, 35, "KURUM", 0.9, "model")]
     assert drop_suffixed(text, model, known) == model[1:]
+
+
+def test_many_digits_do_not_hang() -> None:
+    assert spoken("1" * 60 + "a") == []
+    assert spoken("bir" * 40 + "a" + "1 " * 60 + "a") == []

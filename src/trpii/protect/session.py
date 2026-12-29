@@ -23,6 +23,7 @@ from trpii.detect.lexicon.terms import term_finder
 from trpii.detect.rules.split import SOURCE, split_numbers
 from trpii.normalize.fold import fold
 from trpii.pipeline import THRESHOLD, Detector, build_detector
+from trpii.protect.links import Links, open_link
 from trpii.protect.people import People, relation
 from trpii.protect.suffix import fit
 from trpii.protect.tokens import OPEN_TAIL_RE, TOKEN_AND_SUFFIX_RE, TOKEN_RE, Key, key_of
@@ -62,6 +63,7 @@ class Session:
         speech: bool = False,
         fit_suffixes: bool = True,
         threshold: float | None = THRESHOLD,
+        links: Iterable[str] = (),
     ) -> None:
         """
         labels: mask only these types (default: all).
@@ -70,6 +72,8 @@ class Session:
         link_people: give "Ahmet Yılmaz" and "Ahmet" the same number (see protect/people.py).
         speech: the texts are speech transcripts (see detect/rules/transcript.py).
         threshold: 0 to 1; a low value leaks less and masks more (see pipeline.build_detector).
+        links: sites whose links may hold original values, e.g. {"firma.com.tr"}. In other links
+            of an answer placeholders are left as they are (see protect/links.py).
         fit_suffixes: when restoring, turn "[KISI_1]'a" into "Ayşe'ye" and not "Ayşe'a". A form
             that stood in a text we masked is not touched, so restore(mask(text)) == text.
         """
@@ -83,6 +87,7 @@ class Session:
         self._terms = term_finder(terms)
         self._people = People() if link_people else None
         self._fit_suffixes = fit_suffixes
+        self._links = Links(links)
         self._written: set[tuple[Key, str]] = set()  # suffixes as the user wrote them
         self._token_of: dict[tuple[str, str], str] = {}
         self._value_of: dict[Key, str] = {}
@@ -148,17 +153,19 @@ class Session:
             self._token(s.label, value, repeats=s.source != SOURCE)
         spans = self._add_repeats(text, spans)
 
-        out, pos = [], 0
+        out, pos, length, ours = [], 0, 0, set()
         for s in spans:
-            out += [
-                text[pos : s.start],
-                self._token(s.label, text[s.start : s.end], s.source != SOURCE),
-            ]
+            token = self._token(s.label, text[s.start : s.end], s.source != SOURCE)
+            length += s.start - pos
+            ours.add(length)
+            length += len(token)
+            out += [text[pos : s.start], token]
             pos = s.end
         masked = "".join([*out, text[pos:]])
         for m in TOKEN_AND_SUFFIX_RE.finditer(masked):
             if m.group(4):
                 self._written.add((key_of(m), m.group(4)))
+        self._links.remember(masked, ours)
         return masked, spans
 
     def _wanted(self, text: str, pieces: Iterable[Span] = ()) -> list[Span]:
@@ -218,15 +225,21 @@ class Session:
     # ------------------------------------------------------------- restore
 
     def restore(self, text: str, *, escape: Callable[[str], str] | None = None) -> str:
-        """Put the original values back. Unknown placeholders are left as they are.
+        """Put the original values back. Unknown placeholders are left as they are, and so are
+        those inside a link to a foreign site.
 
         escape: applied to every value put back, e.g. for text inside a JSON string.
         """
+        return self._restore("", text, escape)
+
+    def _restore(self, before: str, text: str, escape: Callable[[str], str] | None) -> str:
+        """before: the end of the answer so far, with its placeholders."""
+        blocked = {start - len(before) for start, _ in self._links.blocked(before + text)}
 
         def original(m: re.Match[str]) -> str:
             key, suffix = key_of(m), m.group(4)
             value = self._original(key)
-            if value is None:
+            if value is None or m.start() in blocked:
                 return m.group()
             shown = escape(value) if escape else value
             if suffix is None:
@@ -271,15 +284,21 @@ class StreamRestorer:
         self._session = session
         self._escape = escape
         self._buffer = ""
+        self._before = ""  # the end of what was given out, before restoring
 
     def feed(self, chunk: str) -> str:
         self._buffer += chunk
         tail = OPEN_TAIL_RE.search(self._buffer)
         cut = tail.start() if tail else len(self._buffer)
         ready, self._buffer = self._buffer[:cut], self._buffer[cut:]
-        return self._session.restore(ready, escape=self._escape)
+        return self._give(ready)
+
+    def _give(self, text: str) -> str:
+        out = self._session._restore(self._before, text, self._escape)
+        self._before = open_link(self._before + text)
+        return out
 
     def flush(self) -> str:
         """Return what is still held back. Call once, when the answer has ended."""
         rest, self._buffer = self._buffer, ""
-        return self._session.restore(rest, escape=self._escape)
+        return self._give(rest)
