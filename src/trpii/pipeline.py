@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from collections.abc import Callable
 from threading import Lock
+from typing import TYPE_CHECKING
 
 from trpii.detect import detect
 from trpii.detect.lexicon import drop_suffixed, known_orgs
@@ -12,11 +13,14 @@ from trpii.detect.rules.transcript import transcript, whole_company_names
 from trpii.resolve.merge import resolve
 from trpii.types import Span
 
+if TYPE_CHECKING:
+    from trpii.model.infer import SpanModel
+
 Detector = Callable[[str], list[Span]]
 
 
 def build_detector(
-    model_path: str | None = None, *, lexicon: bool = True, speech: bool = False
+    model_path: str | SpanModel | None = None, *, lexicon: bool = True, speech: bool = False
 ) -> Detector:
     """Rules, plus the fine-tuned model when a path is given, plus known organisations.
 
@@ -31,7 +35,8 @@ def build_detector(
     if model_path is not None:
         from trpii.model.infer import load_model
 
-        model = load_model(model_path).detect
+        loaded = load_model(model_path) if isinstance(model_path, str) else model_path
+        model = loaded.detect
 
     def run(text: str) -> list[Span]:
         spans = detect(text) + spoken(text) + (transcript(text) if speech else [])

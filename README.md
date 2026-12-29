@@ -43,6 +43,8 @@ answer = session.restore("Merhaba [KISI_1]!")
 ```
 
 - Aynı değer, oturum boyunca aynı yer tutucuyu alır. Gerçek değerler yalnızca bellekte tutulur.
+- Ekler geri yüklenen değere uyar: dil modeli adı bilmeden `[KISI_1]'a` yazar, sonuç `Ayşe'a` değil
+  `Ayşe'ye` olur. `Ahmet'e`, `SGK'ya`, `Sağlık Bakanlığı'na`, `0532 123 45 67'ye` de aynı şekilde.
 - `session.stream()`: parça parça gelen cevapta ortadan bölünmüş yer tutucuları da geri yükler.
 - `session.audit(cevap)`: dil modelinin cevabında açıkta kalan kişisel veriyi bulur.
 - `Session(..., labels=[...], allow=[...])`: yalnız seçilen türleri maskeler, verilen değerleri atlar.

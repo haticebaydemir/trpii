@@ -23,7 +23,8 @@ from trpii.detect.lexicon.terms import term_finder
 from trpii.normalize.fold import fold
 from trpii.pipeline import Detector, build_detector
 from trpii.protect.people import People, relation
-from trpii.protect.tokens import OPEN_TAIL_RE, TOKEN_RE, Key, key_of
+from trpii.protect.suffix import fit
+from trpii.protect.tokens import OPEN_TAIL_RE, TOKEN_AND_SUFFIX_RE, TOKEN_RE, Key, key_of
 from trpii.resolve.merge import resolve
 from trpii.types import Span
 
@@ -58,6 +59,7 @@ class Session:
         terms: Iterable[str] = (),
         link_people: bool = True,
         speech: bool = False,
+        fit_suffixes: bool = True,
     ) -> None:
         """
         labels: mask only these types (default: all).
@@ -65,6 +67,8 @@ class Session:
         terms: your own words to mask as OZEL, e.g. {"Proje Atlas"}, in any letter case.
         link_people: give "Ahmet Yılmaz" and "Ahmet" the same number (see protect/people.py).
         speech: the texts are speech transcripts (see detect/rules/transcript.py).
+        fit_suffixes: when restoring, turn "[KISI_1]'a" into "Ayşe'ye" and not "Ayşe'a". A form
+            that stood in a text we masked is not touched, so restore(mask(text)) == text.
         """
         if model_path is not None and detector is not None:
             raise ValueError("give model_path or detector, not both")
@@ -75,6 +79,8 @@ class Session:
         self._allow = frozenset(allow)
         self._terms = term_finder(terms)
         self._people = People() if link_people else None
+        self._fit_suffixes = fit_suffixes
+        self._written: set[tuple[Key, str]] = set()  # suffixes as the user wrote them
         self._token_of: dict[tuple[str, str], str] = {}
         self._value_of: dict[Key, str] = {}
         self._label_of: dict[str, str] = {}
@@ -124,7 +130,11 @@ class Session:
         for s in spans:
             out += [text[pos : s.start], self._token(s.label, text[s.start : s.end])]
             pos = s.end
-        return "".join([*out, text[pos:]]), spans
+        masked = "".join([*out, text[pos:]])
+        for m in TOKEN_AND_SUFFIX_RE.finditer(masked):
+            if m.group(4):
+                self._written.add((key_of(m), m.group(4)))
+        return masked, spans
 
     def _wanted(self, text: str) -> list[Span]:
         return [
@@ -187,12 +197,18 @@ class Session:
         """
 
         def original(m: re.Match[str]) -> str:
-            value = self._original(key_of(m))
+            key, suffix = key_of(m), m.group(4)
+            value = self._original(key)
             if value is None:
                 return m.group()
-            return escape(value) if escape else value
+            shown = escape(value) if escape else value
+            if suffix is None:
+                return shown
+            if self._fit_suffixes and (key, suffix) not in self._written:
+                suffix = fit(suffix, value, key.label)
+            return f"{shown}{m.group()[m.start(4) - m.start() - 1]}{suffix}"
 
-        return TOKEN_RE.sub(original, text)
+        return TOKEN_AND_SUFFIX_RE.sub(original, text)
 
     def _original(self, key: Key) -> str | None:
         if key in self._value_of:

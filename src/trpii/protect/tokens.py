@@ -26,7 +26,10 @@ TOKEN_RE = re.compile(
 )
 # An unfinished tail that may still turn into a token. 34 = longest text TOKEN_RE allows
 # between the brackets.
-OPEN_TAIL_RE = re.compile(r"\[[^\[\]]{0,34}\Z")
+# A finished one is held too, until it is clear whether a suffix follows ("[KISI_1]'a").
+SUFFIX = rf"['’]([{_L}]{{1,10}})(?![{_L}0-9])"
+TOKEN_AND_SUFFIX_RE = re.compile(rf"{TOKEN_RE.pattern}(?:{SUFFIX})?")
+OPEN_TAIL_RE = re.compile(rf"\[(?:[^\[\]]{{0,34}}|[^\[\]]{{3,34}}\](?:['’][{_L}]{{0,10}})?)\Z")
 
 
 class Key(NamedTuple):
