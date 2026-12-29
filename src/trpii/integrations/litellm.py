@@ -26,7 +26,7 @@ from uuid import uuid4
 
 from litellm.integrations.custom_guardrail import CustomGuardrail
 
-from trpii.integrations.messages import in_json, mask_content, mask_messages
+from trpii.integrations.messages import in_json, look_ahead, mask_content, mask_messages
 from trpii.pipeline import build_detector
 from trpii.protect import Session, StreamRestorer
 from trpii.protect.store import SessionStore
@@ -94,6 +94,8 @@ class TrpiiGuardrail(CustomGuardrail):
         # text completions, embeddings, the Responses API, the Anthropic format
         for field in ("prompt", "input", "instructions", "system"):
             if field in data:
+                if isinstance(data[field], list):
+                    look_ahead(session, data[field])
                 data[field] = mask_content(session, data[field])
 
     async def async_post_call_success_hook(

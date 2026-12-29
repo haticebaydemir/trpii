@@ -54,6 +54,10 @@ guardrails:
   biçiminde istek maskelenir ama cevap yer tutucularla döner.
 - Mesajların bütün metin alanları maskelenir (düşünme metni, araç girdisi, belge ve bilinmeyen alanlar
   dahil). Açık kalanlar yalnızca kimlikler, tür adları ve bağlantılardır.
+- Mesajlara bölünen numaralar da maskelenir: "Numaram 0532" / "123" / "45 67". LiteLLM her istekte
+  bütün konuşmayı gönderdiği için ilk parça da gizlenir. HTTP servisinde ve `Session.mask` ile
+  mesajlar tek tek gelir: numara sorulduğunda ya da duyurulduğunda ("TC'm 123") baştan itibaren,
+  hiçbir işaret yoksa ancak numara tamamlanınca anlaşılır ve önceki parçalar gitmiş olur.
 - Görseller, ses dosyaları ve bağlantıların (URL) içi taranmaz.
 - İsteğin `user` alanı ve araç tanımları (`tools`) olduğu gibi gider. LiteLLM `user` alanını kullanım
   takibinde kullanır; oraya e-posta gibi kişisel veri yazmayın.

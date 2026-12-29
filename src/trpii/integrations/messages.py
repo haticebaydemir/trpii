@@ -75,12 +75,26 @@ def mask_messages(
     instructions: put a system message in front that explains the placeholders to the LLM.
     It is added only when something was masked.
     """
+    messages = list(messages)
+    look_ahead(session, messages)
     out: list[Message] = []
     for message in messages:
         out.append({"content": None, **mask_content(session, message)})
     if instructions and session.vault:
         out.insert(0, {"role": "system", "content": session.instructions()})
     return out
+
+
+def look_ahead(session: Session, messages: Iterable[Any]) -> None:
+    """Show the session what was said in all messages, for numbers split over them."""
+    texts: list[str] = []
+    for message in messages:
+        content = message.get("content") if isinstance(message, Mapping) else message
+        for part in content if isinstance(content, list) else [content]:
+            text = part.get("text") if isinstance(part, Mapping) else part
+            if isinstance(text, str):
+                texts.append(text)
+    session.look_ahead(texts)
 
 
 def _mask_values(session: Session, value: Any) -> Any:

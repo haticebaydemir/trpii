@@ -14,12 +14,13 @@ addresses and other organisations stay in the text.
 from __future__ import annotations
 
 import re
-from collections import Counter
-from collections.abc import Callable, Iterable
+from collections import Counter, deque
+from collections.abc import Callable, Iterable, Sequence
 from dataclasses import dataclass
 from threading import Lock
 
 from trpii.detect.lexicon.terms import term_finder
+from trpii.detect.rules.split import SOURCE, split_numbers
 from trpii.normalize.fold import fold
 from trpii.pipeline import THRESHOLD, Detector, build_detector
 from trpii.protect.people import People, relation
@@ -88,6 +89,8 @@ class Session:
         self._label_of: dict[str, str] = {}
         self._reserved: set[tuple[str, int]] = set()
         self._next: Counter[str] = Counter()
+        self._recent: deque[str] = deque(maxlen=12)  # for numbers split over messages
+        self._pieces: dict[str, list[Span]] = {}  # the same, when the conversation is known
         self._lock = Lock()  # a server may get two messages of one conversation at once
 
     def __repr__(self) -> str:
@@ -110,13 +113,30 @@ class Session:
         with self._lock:
             return self._mask(text)
 
+    def look_ahead(self, texts: Sequence[str]) -> None:
+        """Tell the session a whole conversation before masking its messages one by one.
+
+        Then a number split over messages ("0532" ... "123" ... "45 67") is masked from its first
+        piece on. Without this, pieces are masked from the moment the number is recognised.
+        """
+        with self._lock:
+            for text, pieces in zip(texts, split_numbers(texts), strict=True):
+                if pieces:
+                    self._pieces[text] = pieces
+
+    def _split(self, text: str) -> list[Span]:
+        self._recent.append(text if len(text) <= 2000 else "")
+        if len(text) > 2000:
+            return self._pieces.get(text, [])
+        return self._pieces.get(text, []) + split_numbers(self._recent)[-1]
+
     def _mask(self, text: str) -> tuple[str, list[Span]]:
         # Text that already looks like a placeholder must not be mistaken for ours later.
         for m in TOKEN_RE.finditer(text):
             if self._original(key_of(m)) is None:
                 self._reserved.add(key_of(m)[:2])
 
-        spans = self._wanted(text)
+        spans = self._wanted(text, self._split(text))
         names = [text[s.start : s.end] for s in spans if s.label == "KISI"]
         for s in spans:
             value = text[s.start : s.end]
@@ -124,13 +144,16 @@ class Session:
                 # "Ahmet ... Ahmet Yılmaz": let the full name define the person.
                 full = {fold(n): n for n in names if relation(value, n)}
                 if len(full) == 1:
-                    self._token("KISI", *full.values())
-            self._token(s.label, value)
+                    self._token("KISI", next(iter(full.values())))
+            self._token(s.label, value, repeats=s.source != SOURCE)
         spans = self._add_repeats(text, spans)
 
         out, pos = [], 0
         for s in spans:
-            out += [text[pos : s.start], self._token(s.label, text[s.start : s.end])]
+            out += [
+                text[pos : s.start],
+                self._token(s.label, text[s.start : s.end], s.source != SOURCE),
+            ]
             pos = s.end
         masked = "".join([*out, text[pos:]])
         for m in TOKEN_AND_SUFFIX_RE.finditer(masked):
@@ -138,15 +161,18 @@ class Session:
                 self._written.add((key_of(m), m.group(4)))
         return masked, spans
 
-    def _wanted(self, text: str) -> list[Span]:
+    def _wanted(self, text: str, pieces: Iterable[Span] = ()) -> list[Span]:
         return [
             s
-            for s in resolve(self._detect(text) + self._terms(text), text)
+            for s in resolve([*self._detect(text), *self._terms(text), *pieces], text)
             if (self._labels is None or s.label in self._labels)
             and text[s.start : s.end] not in self._allow
         ]
 
-    def _token(self, label: str, value: str) -> str:
+    def _token(self, label: str, value: str, repeats: bool = True) -> str:
+        """repeats: mask the value wherever it comes back. Not for "123", a piece of a number."""
+        if repeats:
+            self._label_of.setdefault(value, label)
         known = self._token_of.get((label, value))
         if known is not None:
             return known
@@ -166,7 +192,6 @@ class Session:
             raise ValueError(f"label cannot be used in a placeholder: {label!r}")
         self._token_of[(label, value)] = token
         self._value_of[key] = value
-        self._label_of.setdefault(value, label)
         return token
 
     def _add_repeats(self, text: str, spans: list[Span]) -> list[Span]:
