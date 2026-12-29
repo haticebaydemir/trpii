@@ -21,8 +21,8 @@ if TYPE_CHECKING:
 Detector = Callable[[str], list[Span]]
 
 # Chosen on development data (python -m trpii.eval.sensitivity): over three training seeds,
-# documents with a leak fell from 6.3% to 2.0%, for one more needlessly masked word in 1000.
-THRESHOLD = 0.02
+# documents with a leak fell from 3.3% to 1.5%, for one more needlessly masked word in 1000.
+THRESHOLD = 0.05
 
 
 _LOWER = str.maketrans({"I": "ı", "İ": "i"})
