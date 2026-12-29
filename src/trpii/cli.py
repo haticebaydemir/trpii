@@ -22,6 +22,9 @@ def _parser() -> argparse.ArgumentParser:
         default=os.environ.get("TRPII_MODEL"),
         help="model klasörü ya da Hugging Face adı (yoksa TRPII_MODEL; o da yoksa modelsiz)",
     )
+    model.add_argument(
+        "--speech", action="store_true", help="metin konuşma dökümü (ör. Whisper çıktısı)"
+    )
     sub = p.add_subparsers(dest="command", required=True)
 
     mask = sub.add_parser("mask", parents=[model], help="metni maskele")
@@ -60,7 +63,7 @@ def _run(parser: argparse.ArgumentParser, args: argparse.Namespace) -> int:
     if args.command == "demo":
         from trpii.server.demo import serve
 
-        serve(args.model, args.port, open_browser=not args.no_browser)
+        serve(args.model, args.port, speech=args.speech, open_browser=not args.no_browser)
         return 0
 
     if args.text is not None and args.file:
@@ -69,7 +72,7 @@ def _run(parser: argparse.ArgumentParser, args: argparse.Namespace) -> int:
         text = args.file.read_text(encoding="utf-8")
     else:
         text = args.text if args.text is not None else sys.stdin.read()
-    session = Session(args.model, terms=args.term)
+    session = Session(args.model, terms=args.term, speech=args.speech)
     masked = session.mask(text)
     if args.json:
         print(json.dumps({"masked": masked, "vault": session.vault}, ensure_ascii=False, indent=2))

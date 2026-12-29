@@ -56,16 +56,20 @@ class Session:
         allow: Iterable[str] = (),
         terms: Iterable[str] = (),
         link_people: bool = True,
+        speech: bool = False,
     ) -> None:
         """
         labels: mask only these types (default: all).
         allow: exact values that are never masked, e.g. {"SGK", "e-Devlet"}.
         terms: your own words to mask as OZEL, e.g. {"Proje Atlas"}, in any letter case.
         link_people: give "Ahmet Yılmaz" and "Ahmet" the same number (see protect/people.py).
+        speech: the texts are speech transcripts (see detect/rules/transcript.py).
         """
         if model_path is not None and detector is not None:
             raise ValueError("give model_path or detector, not both")
-        self._detect = detector or build_detector(model_path)
+        if speech and detector is not None:
+            raise ValueError("speech has no effect on your own detector")
+        self._detect = detector or build_detector(model_path, speech=speech)
         self._labels = frozenset(labels) if labels is not None else None
         self._allow = frozenset(allow)
         self._terms = term_finder(terms)

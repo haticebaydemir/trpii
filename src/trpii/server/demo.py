@@ -86,15 +86,17 @@ def make_server(demo: Demo, port: int) -> ThreadingHTTPServer:
                 self._send(404, b"{}")
 
         def do_POST(self) -> None:
+            # Read the body before any answer: on Windows, closing a connection with unread data
+            # resets it, and the browser never sees the answer.
+            size = self.headers.get("Content-Length") or ""
+            length = int(size) if size.isdigit() else 0
+            body = self.rfile.read(length) if length <= MAX_BODY else b""
             is_json = (self.headers.get("Content-Type") or "").startswith("application/json")
             if not (self._local() and is_json):
                 self._send(403, b"{}")
                 return
             try:
-                length = int(self.headers.get("Content-Length") or 0)
-                if not 0 < length <= MAX_BODY:
-                    raise ValueError("body size")
-                data = json.loads(self.rfile.read(length))
+                data = json.loads(body)
                 if self.path == "/api/mask":
                     result = demo.mask(str(data["text"]))
                 elif self.path == "/api/restore":
@@ -110,8 +112,12 @@ def make_server(demo: Demo, port: int) -> ThreadingHTTPServer:
     return ThreadingHTTPServer(("127.0.0.1", port), Handler)
 
 
-def serve(model_path: str | None, port: int = 8000, open_browser: bool = True) -> None:
-    server = make_server(Demo(build_detector(model_path), model_path is not None), port)
+def serve(
+    model_path: str | None, port: int = 8000, *, speech: bool = False, open_browser: bool = True
+) -> None:
+    server = make_server(
+        Demo(build_detector(model_path, speech=speech), model_path is not None), port
+    )
     url = f"http://127.0.0.1:{server.server_address[1]}"
     print(f"trpii demo: {url}  (kapatmak için Ctrl+C)", flush=True)
     if open_browser:
