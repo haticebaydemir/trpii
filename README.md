@@ -134,6 +134,21 @@ klasör üretir; `--model` ve `Session(...)` bu klasörleri doğrudan kabul eder
 
 Tam modelin ONNX çıktısı PyTorch ile aynıdır. INT8 test setinde ölçülmedi.
 
+### Hız
+
+Her şey yerel çalışır, süre yalnızca donanıma bağlıdır. Aşağıdakiler günlük kullanımdaki bir laptopta
+(i7-9750H, GTX 1650) alınmış yaklaşık değerlerdir; tipik süre (p50), parantez içi p95.
+
+| ayar | 1 KB metin | 10 KB metin |
+|---|---|---|
+| yalnız kurallar ve sözlük | 1 ms (1) | 10 ms (10) |
+| tam model, GPU | 34 ms (38) | 0,5 sn (0,5) |
+| tam model, CPU, PyTorch | 183 ms (306) | 2,5 sn (2,7) |
+| tam model, CPU, ONNX | 164 ms (238) | 2,4 sn (2,8) |
+| INT8, CPU | 165 ms (256) | 2,1 sn (2,9) |
+
+INT8'in kazancı hız değil boyuttur. Kendi bilgisayarınızda ölçmek için: `python -m trpii.eval.speed`.
+
 ### Sınırlamalar
 
 - **Test metinleri sentetik**: LLM'in yazdığı şablonlar, kodla doldurulmuş değerler. Gerçek kullanıcı

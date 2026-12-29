@@ -124,27 +124,32 @@ class OnnxDetector(_Detector):
         self.inputs = {i.name for i in self.session.get_inputs()}
         self.tok = Tokenizer.from_file(str(folder / "tokenizer.json"))
         self.tok.enable_truncation(max_len, stride=stride)
-        self.tok.enable_padding(pad_id=self.tok.token_to_id("[PAD]") or 0, pad_token="[PAD]")
+        self.tok.no_padding()
         self.labels = labels
 
     def _predict(self, text: str) -> tuple[Offsets, list[list[int]], list[list[float]]]:
+        # One window at a time: on a processor this is faster than a padded batch, and the INT8
+        # model, which scales by the largest value of its input, does not depend on the padding.
         np = self.np
         first = self.tok.encode(text)
-        windows = [first, *first.overflowing]
-        length = max(len(w.ids) for w in windows)
-        for w in windows:
-            w.pad(length)
-        feed = {
-            "input_ids": np.array([w.ids for w in windows], dtype=np.int64),
-            "attention_mask": np.array([w.attention_mask for w in windows], dtype=np.int64),
-            "token_type_ids": np.zeros((len(windows), length), dtype=np.int64),
-        }
-        [logits] = self.session.run(["logits"], {k: v for k, v in feed.items() if k in self.inputs})
-        logits = logits - logits.max(-1, keepdims=True)
-        probs = np.exp(logits)
-        probs /= probs.sum(-1, keepdims=True)
-        best_t, best_p = probs.argmax(-1), probs.max(-1)
-        return [w.offsets for w in windows], best_t.tolist(), best_p.tolist()
+        offsets, best_t, best_p = [], [], []
+        for window in [first, *first.overflowing]:
+            ids = np.array([window.ids], dtype=np.int64)
+            feed = {
+                "input_ids": ids,
+                "attention_mask": np.ones_like(ids),
+                "token_type_ids": np.zeros_like(ids),
+            }
+            [logits] = self.session.run(
+                ["logits"], {k: v for k, v in feed.items() if k in self.inputs}
+            )
+            scores = logits[0] - logits[0].max(-1, keepdims=True)
+            probs = np.exp(scores)
+            probs /= probs.sum(-1, keepdims=True)
+            offsets.append(window.offsets)
+            best_t.append(probs.argmax(-1).tolist())
+            best_p.append(probs.max(-1).tolist())
+        return offsets, best_t, best_p
 
 
 def _onnx_folder(path: str) -> Path:
