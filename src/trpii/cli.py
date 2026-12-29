@@ -1,4 +1,4 @@
-"""Command line: ``trpii mask`` and ``trpii demo``."""
+"""Command line: ``trpii mask``, ``trpii demo`` and ``trpii serve``."""
 
 from __future__ import annotations
 
@@ -38,6 +38,10 @@ def _parser() -> argparse.ArgumentParser:
     demo = sub.add_parser("demo", parents=[model], help="tarayıcıda yerel demo aç")
     demo.add_argument("--port", type=int, default=8000)
     demo.add_argument("--no-browser", action="store_true", help="tarayıcıyı açma")
+
+    serve = sub.add_parser("serve", parents=[model], help="HTTP servisini başlat")
+    serve.add_argument("--host", default="127.0.0.1")
+    serve.add_argument("--port", type=int, default=8080)
     return p
 
 
@@ -56,7 +60,7 @@ def main(argv: list[str] | None = None) -> int:
     try:
         return _run(parser, args)
     except (OSError, ImportError) as e:  # wrong name, no network, or the extra is not installed
-        parser.error(f'çalıştırılamadı: {e}\nmodel için: pip install "trpii[model]"')
+        parser.error(f'çalıştırılamadı: {e}\ngerekli olabilir: pip install "trpii[model,server]"')
 
 
 def _run(parser: argparse.ArgumentParser, args: argparse.Namespace) -> int:
@@ -64,6 +68,15 @@ def _run(parser: argparse.ArgumentParser, args: argparse.Namespace) -> int:
         from trpii.server.demo import serve
 
         serve(args.model, args.port, speech=args.speech, open_browser=not args.no_browser)
+        return 0
+
+    if args.command == "serve":
+        api_key = os.environ.get("TRPII_API_KEY")
+        if args.host not in ("127.0.0.1", "localhost", "::1") and not api_key:
+            parser.error("dışarıya açık servis için TRPII_API_KEY ortam değişkenini ayarla")
+        from trpii.server.api import serve as serve_api
+
+        serve_api(args.model, args.host, args.port, speech=args.speech, api_key=api_key)
         return 0
 
     if args.text is not None and args.file:

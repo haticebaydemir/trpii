@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from collections.abc import Callable
+from threading import Lock
 
 from trpii.detect import detect
 from trpii.detect.lexicon import drop_suffixed, known_orgs
@@ -26,6 +27,7 @@ def build_detector(
     addresses the way Whisper writes them; they would raise false alarms in typed text.
     """
     model: Detector | None = None
+    one_at_a_time = Lock()  # the tokenizer cannot be used by two threads at once
     if model_path is not None:
         from trpii.model.infer import ModelDetector
 
@@ -35,7 +37,9 @@ def build_detector(
         spans = detect(text) + spoken(text) + (transcript(text) if speech else [])
         known = known_orgs(text) if lexicon else []
         if model is not None:
-            spans += drop_suffixed(text, model(text), known)
+            with one_at_a_time:
+                found = model(text)
+            spans += drop_suffixed(text, found, known)
         spans += known
         return resolve(whole_company_names(text, spans) if speech else spans)
 

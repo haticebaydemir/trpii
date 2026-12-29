@@ -15,8 +15,9 @@ from __future__ import annotations
 
 import re
 from collections import Counter
-from collections.abc import Iterable
+from collections.abc import Callable, Iterable
 from dataclasses import dataclass
+from threading import Lock
 
 from trpii.detect.lexicon.terms import term_finder
 from trpii.normalize.fold import fold
@@ -79,6 +80,7 @@ class Session:
         self._label_of: dict[str, str] = {}
         self._reserved: set[tuple[str, int]] = set()
         self._next: Counter[str] = Counter()
+        self._lock = Lock()  # a server may get two messages of one conversation at once
 
     def __repr__(self) -> str:
         counts = Counter(label for label, _ in {k[:2] for k in self._value_of})
@@ -97,6 +99,10 @@ class Session:
 
     def mask_with_spans(self, text: str) -> tuple[str, list[Span]]:
         """Like ``mask``, and also return the masked spans (offsets into the original text)."""
+        with self._lock:
+            return self._mask(text)
+
+    def _mask(self, text: str) -> tuple[str, list[Span]]:
         # Text that already looks like a placeholder must not be mistaken for ours later.
         for m in TOKEN_RE.finditer(text):
             if self._original(key_of(m)) is None:
@@ -174,12 +180,17 @@ class Session:
 
     # ------------------------------------------------------------- restore
 
-    def restore(self, text: str) -> str:
-        """Put the original values back. Unknown placeholders are left as they are."""
+    def restore(self, text: str, *, escape: Callable[[str], str] | None = None) -> str:
+        """Put the original values back. Unknown placeholders are left as they are.
+
+        escape: applied to every value put back, e.g. for text inside a JSON string.
+        """
 
         def original(m: re.Match[str]) -> str:
             value = self._original(key_of(m))
-            return m.group() if value is None else value
+            if value is None:
+                return m.group()
+            return escape(value) if escape else value
 
         return TOKEN_RE.sub(original, text)
 
@@ -189,15 +200,17 @@ class Session:
         person = self._people.get(key.number) if self._people and key.label == "KISI" else None
         return person.derive(key.form) if person else None
 
-    def stream(self) -> StreamRestorer:
+    def stream(self, *, escape: Callable[[str], str] | None = None) -> StreamRestorer:
         """A restorer for answers that arrive in pieces."""
-        return StreamRestorer(self)
+        return StreamRestorer(self, escape=escape)
 
     def audit(self, text: str) -> AuditReport:
         """Check a raw LLM answer (before ``restore``) for personal data in plain text."""
         leaked: list[Span] = []
         new: list[Span] = []
-        for s in self._add_repeats(text, self._wanted(text)):
+        with self._lock:
+            spans = self._add_repeats(text, self._wanted(text))
+        for s in spans:
             (leaked if text[s.start : s.end] in self._label_of else new).append(s)
         return AuditReport(tuple(leaked), tuple(new))
 
@@ -211,8 +224,9 @@ class StreamRestorer:
     print(stream.flush())
     """
 
-    def __init__(self, session: Session) -> None:
+    def __init__(self, session: Session, *, escape: Callable[[str], str] | None = None) -> None:
         self._session = session
+        self._escape = escape
         self._buffer = ""
 
     def feed(self, chunk: str) -> str:
@@ -220,9 +234,9 @@ class StreamRestorer:
         tail = OPEN_TAIL_RE.search(self._buffer)
         cut = tail.start() if tail else len(self._buffer)
         ready, self._buffer = self._buffer[:cut], self._buffer[cut:]
-        return self._session.restore(ready)
+        return self._session.restore(ready, escape=self._escape)
 
     def flush(self) -> str:
         """Return what is still held back. Call once, when the answer has ended."""
         rest, self._buffer = self._buffer, ""
-        return self._session.restore(rest)
+        return self._session.restore(rest, escape=self._escape)
