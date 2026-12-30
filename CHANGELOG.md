@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.1.1
+
+- On PyPI: `pip install "trpii[onnx]"`.
+- Removed the install option `presidio`; no code used it.
+
+Finding, masking and restoring are the same as in 0.1.0, and so is the model.
+
 ## 0.1.0
 
 First release.

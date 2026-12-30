@@ -85,8 +85,8 @@ Kısası burada; trpii'ye güvenmeden önce lütfen [sayfanın tamamını](docs/
 ## Kurulum
 
 ```bash
-pip install "trpii[onnx] @ git+https://github.com/haticebaydemir/trpii"    # INT8 model, 112 MB, PyTorch gerekmez
-pip install "trpii[model] @ git+https://github.com/haticebaydemir/trpii"   # tam model, 440 MB, ekran kartı için
+pip install "trpii[onnx]"     # INT8 model, 112 MB, PyTorch gerekmez
+pip install "trpii[model]"    # tam model, 440 MB, ekran kartı için
 ```
 
 Model verilmezse (`Session()`) yalnızca numaralar, e-postalar ve bilinen kurumlar bulunur; kişi adları ve

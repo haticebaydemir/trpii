@@ -1,0 +1,42 @@
+name: release
+# A tag such as v0.1.1 puts that version on PyPI. PyPI trusts this file, so there is no password or token.
+on:
+  push:
+    tags: ["v*"]
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v5
+        with:
+          python-version: "3.13"
+      - run: uv build
+      - name: The tag and the version must agree
+        run: test -f "dist/trpii-${GITHUB_REF_NAME#v}-py3-none-any.whl"
+      - run: uvx twine check --strict dist/*
+      - name: Install both files and mask a number
+        run: |
+          for file in dist/*.whl dist/*.tar.gz; do
+            uvx --isolated --from "$file" trpii mask "Numaram 0532 123 45 67" | tee out.txt
+            grep -qF "Numaram [TELEFON_1]" out.txt
+          done
+      - uses: actions/upload-artifact@v7
+        with:
+          name: dist
+          path: dist/
+          if-no-files-found: error
+  publish:
+    needs: build
+    runs-on: ubuntu-latest
+    environment: pypi
+    permissions:
+      id-token: write  # shows PyPI that this workflow is running
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          name: dist
+          path: dist/
+      - uses: pypa/gh-action-pypi-publish@release/v1

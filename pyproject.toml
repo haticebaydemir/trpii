@@ -1,7 +1,7 @@
 [project]
 name = "trpii"
-version = "0.1.0"
-description = "Turkish PII detection and pseudonymization for LLM pipelines."
+version = "0.1.1"
+description = "Hide personal data in Turkish text before it reaches an LLM, and put it back in the answer."
 readme = "README.md"
 license = "Apache-2.0"
 requires-python = ">=3.10"
@@ -25,7 +25,6 @@ onnx = ["onnxruntime>=1.18", "tokenizers>=0.19,<1", "numpy>=1.26"]
 train = ["torch>=2.1", "transformers>=4.44", "accelerate>=0.30"]
 server = ["fastapi>=0.110", "uvicorn>=0.29"]
 litellm = ["litellm>=1.40"]
-presidio = ["presidio-analyzer>=2.2"]
 
 [project.urls]
 Homepage = "https://github.com/haticebaydemir/trpii"
@@ -41,6 +40,9 @@ dev = ["pytest>=8", "hypothesis>=6", "ruff>=0.6", "mypy>=1.10", "pre-commit>=3",
 [build-system]
 requires = ["hatchling"]
 build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.sdist]
+include = ["/src", "/README.md", "/CHANGELOG.md"]
 
 [tool.ruff]
 line-length = 100

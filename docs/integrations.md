@@ -5,7 +5,7 @@
 ## HTTP service
 
 ```bash
-pip install "trpii[onnx,server] @ git+https://github.com/haticebaydemir/trpii"
+pip install "trpii[onnx,server]"
 trpii serve --model HaticeB/trpii
 ```
 

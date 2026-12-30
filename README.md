@@ -4,7 +4,7 @@
 
 **Hide personal data in Turkish text before it reaches an LLM, and put it back in the answer.**
 
-[Türkçe](README.tr.md) · [Results](docs/results.md) · [What it does not protect](docs/limits.md)
+[Türkçe](https://github.com/haticebaydemir/trpii/blob/main/README.tr.md) · [Results](https://github.com/haticebaydemir/trpii/blob/main/docs/results.md) · [What it does not protect](https://github.com/haticebaydemir/trpii/blob/main/docs/limits.md)
 
 ```python
 from trpii import Session
@@ -22,7 +22,7 @@ print(session.restore("Sayın [KISI_1], [KISI_2]'a randevu verdik, [TELEFON_1]'a
 Look at the endings. The LLM cannot know which Turkish suffix fits a name it never saw, so it wrote
 `[KISI_2]'a`. trpii writes `Ahmet'e`.
 
-![The demo page: a message is masked, an answer with placeholders comes back and is restored](docs/demo.gif)
+![The demo page: a message is masked, an answer with placeholders comes back and is restored](https://raw.githubusercontent.com/haticebaydemir/trpii/main/docs/demo.gif)
 
 Everything runs on your machine, also without a GPU. The [model](https://huggingface.co/HaticeB/trpii) is
 downloaded once. The real values stay in memory.
@@ -48,7 +48,7 @@ downloaded once. The real values stay in memory.
 ## Results
 
 Measured once, after the detection code, the model and the settings were frozen. The numbers are the
-mean of three trainings ([all tables and how they were made](docs/results.md)).
+mean of three trainings ([all tables and how they were made](https://github.com/haticebaydemir/trpii/blob/main/docs/results.md)).
 
 | test | measure | full model | INT8, 112 MB |
 |---|---|---|---|
@@ -76,7 +76,7 @@ worse. The 4B model often greets the wrong person, even when it is told who wrot
 
 ## What it does not protect
 
-The short version; please read [the full page](docs/limits.md) before you rely on trpii.
+The short version; please read [the full page](https://github.com/haticebaydemir/trpii/blob/main/docs/limits.md) before you rely on trpii.
 
 - It **misses things**. On data made by others about 1 in 10 values was not completely masked.
 - All tests use **invented texts**. Expect lower numbers on real messages.
@@ -86,8 +86,8 @@ The short version; please read [the full page](docs/limits.md) before you rely o
 ## Install
 
 ```bash
-pip install "trpii[onnx] @ git+https://github.com/haticebaydemir/trpii"    # INT8 model, 112 MB, no PyTorch
-pip install "trpii[model] @ git+https://github.com/haticebaydemir/trpii"   # full model, 440 MB, for a GPU
+pip install "trpii[onnx]"     # INT8 model, 112 MB, no PyTorch
+pip install "trpii[model]"    # full model, 440 MB, for a GPU
 ```
 
 Without a model (`Session()`) only numbers, e-mails and well-known organisations are found. Names and
@@ -102,7 +102,7 @@ trpii serve --model HaticeB/trpii     # HTTP service
 ```
 
 As a LiteLLM guardrail it masks chat requests and restores the answers, with no change in your
-application: [docs/integrations.md](docs/integrations.md).
+application: [docs/integrations.md](https://github.com/haticebaydemir/trpii/blob/main/docs/integrations.md).
 
 | in Python | |
 |---|---|
@@ -137,9 +137,9 @@ uv run pytest
 uv run ruff check . && uv run mypy
 ```
 
-Training and measuring: [docs/training.md](docs/training.md). The
-[model card](docs/model_card.md) and the [data card](docs/data_card.md). Design decisions: [docs/adr](docs/adr).
-Labelling rules: [data/ANNOTATION_GUIDELINES.md](data/ANNOTATION_GUIDELINES.md) (in Turkish).
+Training and measuring: [docs/training.md](https://github.com/haticebaydemir/trpii/blob/main/docs/training.md). The
+[model card](https://github.com/haticebaydemir/trpii/blob/main/docs/model_card.md) and the [data card](https://github.com/haticebaydemir/trpii/blob/main/docs/data_card.md). Design decisions: [docs/adr](https://github.com/haticebaydemir/trpii/tree/main/docs/adr).
+Labelling rules: [data/ANNOTATION_GUIDELINES.md](https://github.com/haticebaydemir/trpii/blob/main/data/ANNOTATION_GUIDELINES.md) (in Turkish).
 
 ## Licence
 
