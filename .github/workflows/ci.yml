@@ -3,6 +3,8 @@ on:
   push:
     branches: [main]
   pull_request:
+  schedule:
+    - cron: "17 5 * * 1"  # every Monday: a new release of a package can break an installation
 jobs:
   test:
     runs-on: ubuntu-latest
@@ -30,3 +32,15 @@ jobs:
       - run: uv sync --group dev
       - run: uv pip install litellm==1.115.1 onnx onnxruntime tokenizers numpy
       - run: uv run --no-sync pytest -q -rs tests/unit/test_integrations.py tests/unit/test_onnx.py
+  installed:
+    # As a user gets it: from the built package, with the newest versions it allows.
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v5
+        with:
+          python-version: "3.13"
+      - run: uv venv /tmp/new
+      - run: uv pip install --python /tmp/new ".[onnx,server,litellm]" onnx pytest hypothesis httpx
+      - run: cp tests/unit/test_onnx.py tests/unit/test_api.py tests/unit/test_integrations.py /tmp
+      - run: cd /tmp && /tmp/new/bin/python -m pytest -q -rs test_onnx.py test_api.py test_integrations.py

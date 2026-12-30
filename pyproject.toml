@@ -20,7 +20,8 @@ dependencies = []
 
 [project.optional-dependencies]
 model = ["torch>=2.1", "transformers>=4.44"]
-onnx = ["onnxruntime>=1.18", "tokenizers>=0.19", "numpy>=1.26"]
+# tokenizers 1.0 has no offsets, without which nothing can be masked
+onnx = ["onnxruntime>=1.18", "tokenizers>=0.19,<1", "numpy>=1.26"]
 train = ["torch>=2.1", "transformers>=4.44", "accelerate>=0.30"]
 server = ["fastapi>=0.110", "uvicorn>=0.29"]
 litellm = ["litellm>=1.40"]
