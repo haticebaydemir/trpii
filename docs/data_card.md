@@ -4,7 +4,7 @@
 
 | part | texts | in the repository | used for |
 |---|---|---|---|
-| training | 5815, from 1163 patterns | no | training the model |
+| training | 5815, from 1163 patterns | only [199 of the patterns](../data/templates/train_dialog.jsonl) | training the model |
 | development | 194 | no | choosing rules and settings |
 | test | 250 | [data/reviewed](../data/reviewed) | the last measurement |
 | letters | 40 + 40 | [data/letters.jsonl](../data/letters.jsonl), [letters_check.jsonl](../data/letters_check.jsonl) | the LLM experiment |
