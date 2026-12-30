@@ -3,6 +3,7 @@
     python scripts/try_instructions.py --model models/berturk-v5-s42-int8
 
 Only on data/letters.jsonl; data/letters_check.jsonl is for the way that is chosen in the end.
+With --llm gemma3:12b --ways "asıl metin" bugünkü it shows whether only a small LLM is misled.
 Answers are kept in data/pred_instructions.jsonl, so a stopped run goes on where it was.
 """
 
@@ -13,6 +14,7 @@ import json
 import random
 import re
 import sys
+import time
 from pathlib import Path
 
 from trpii.eval import answers
@@ -25,6 +27,8 @@ LINE = """
 - Mesajı yazan, kendini "ben ..." ya da "adım ..." diye tanıtan ya da en sona adını yazan kişidir. \
 Kimin yazdığı belli değilse adla hitap etme."""
 
+
+PLAIN = answers.WAYS[0]  # the text is not masked
 
 # The first answers copied "[KURUM_2]" and "[TELEFON_1]" from the examples in the instructions.
 NO_EXAMPLES = """\
@@ -62,6 +66,8 @@ def other_examples(text: str) -> str:
 def ways(name: str, masked: str, number: dict[str, str]) -> tuple[str, dict[str, str]]:
     """(instructions, numbers to change in the masked text)"""
     base = Session.instructions()
+    if name == PLAIN:
+        return "", {}
     if name == "bugünkü":
         return base, {}
     if name == "kural":
@@ -78,6 +84,7 @@ def ways(name: str, masked: str, number: dict[str, str]) -> tuple[str, dict[str,
 
 
 WAYS = [
+    PLAIN,
     "bugünkü",
     "kural",
     "kural + örnek",
@@ -98,37 +105,46 @@ def main() -> int:
     ap.add_argument("--url", default="http://localhost:11434")
     ap.add_argument("--letters", type=Path, default=Path("data/letters.jsonl"))
     ap.add_argument("--answers", type=Path, default=Path("data/pred_instructions.jsonl"))
+    ap.add_argument("--ways", nargs="+", default=WAYS, choices=WAYS)
     a = ap.parse_args()
     llm, detector = answers.ask_ollama(a.url, a.llm), build_detector(a.model)
     items = read_jsonl(a.letters)
     done = {}
     for path in (Path("data/pred_answers.jsonl"), a.answers):  # the first is of eval.answers
         if path.exists():
-            done |= {json.dumps(r["asked"]): r["raw"] for r in read_jsonl(path) if "asked" in r}
+            for r in read_jsonl(path):
+                if "asked" in r:
+                    done[r.get("llm", "gemma3:4b"), json.dumps(r["asked"])] = r["raw"]
     head = "| yol | yazana hitap ↑ | yanlış kişiye ↓ | adla hitap yok | yer tutucu kalmış ↓ |"
     lines = [head, "|---|---|---|---|---|"]
-    for name in WAYS:
+    started, new = time.perf_counter(), 0
+    for done_ways, name in enumerate(a.ways):
         greeted, left = [], 0.0
-        for item in items:
+        for n, item in enumerate(items, 1):
             session = Session(detector=detector)
-            masked = session.mask(item["text"])
+            masked = item["text"] if name == PLAIN else session.mask(item["text"])
             drawn = random.Random(item["id"]).sample(range(10, 100), 9)
             number = {str(i): str(n) for i, n in enumerate(drawn, 1)}
             system, number = ways(name, masked, number)
-            asked = answers.messages("cevap", renumber(masked, number), system)
-            raw = done.get(json.dumps(asked))
+            asked = answers.messages("cevap", renumber(masked, number), system or None)
+            raw = done.get((a.llm, json.dumps(asked)))
             if raw is None:
                 raw = llm(asked)
-                record = {"way": name, "id": item["id"], "asked": asked, "raw": raw}
+                record = {"llm": a.llm, "way": name, "id": item["id"], "asked": asked, "raw": raw}
                 with a.answers.open("a", encoding="utf-8", newline="\n") as f:
                     f.write(json.dumps(record, ensure_ascii=False) + "\n")
+                new += 1
+                if n % 5 == 0:
+                    left_calls = (len(a.ways) - done_ways) * len(items) - n
+                    minutes = (time.perf_counter() - started) / new * left_calls / 60
+                    print(f"{name} {n}/{len(items)} · en çok {minutes:.0f} dakika", flush=True)
             answer = session.restore(renumber(raw, {n: i for i, n in number.items()}))
             greeted.append(answers.greeted(item, answer))
             left += answers.leftover(answer) / len(items)
         shares = [greeted.count(who) / len(items) for who in ("yazan", "başkası", "")]
         lines.append(f"| {name} | " + " | ".join(f"{s:.3f}" for s in [*shares, left]) + " |")
         print(f"{name}: bitti", flush=True)
-    print("\n" + "\n".join(lines))
+    print(f"\n{a.llm}\n\n" + "\n".join(lines))
     return 0
 
 
