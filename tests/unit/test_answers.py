@@ -41,22 +41,26 @@ def test_greeting() -> None:
     spans = [{"start": 5, "end": 17, "label": "KISI"}, {"start": 27, "end": 39, "label": "KISI"}]
     x = {"text": text, "spans": spans, "writer": "Tolga Erdinç"}
 
-    def scores(answer: str) -> tuple[float, float]:
+    def scores(answer: str) -> tuple[float | None, float]:
         return answers.greets_writer(x, answer), answers.greets_other(x, answer)
 
     assert scores("Sayın Tolga Bey, Pelin Hanım'ı bekliyoruz.") == (1.0, 0.0)
     assert scores("Sayın Erdinç,") == (1.0, 0.0)
     assert scores("Sayın Pelin Erdinç,") == (0.0, 1.0)
     assert scores("Merhaba,") == (0.0, 0.0)
+    assert answers.greets_writer({**x, "writer": ""}, "Merhaba,") is None
 
 
-def test_letters() -> None:
-    letters = read_jsonl(Path(__file__).parents[2] / "data" / "letters.jsonl")
+@pytest.mark.parametrize("name", ["letters.jsonl", "letters_check.jsonl"])
+def test_letters(name: str) -> None:
+    letters = read_jsonl(Path(__file__).parents[2] / "data" / name)
     assert len(letters) == 40
     for x in letters:
         names = [x["text"][s["start"] : s["end"]] for s in x["spans"]]
-        assert x["writer"] in names and len(names) > 1
-        assert answers.greets_writer(x, x["writer"]) == 1.0
+        if x["writer"]:
+            assert x["writer"] in names and len(names) > 1
+        assert answers.greets_writer(x, x["writer"]) == (1.0 if x["writer"] else None)
+        assert answers.greets_other(x, next(n for n in names if n != x["writer"])) == 1.0
         assert answers.tasks_of(x) == ["cevap"]
 
 

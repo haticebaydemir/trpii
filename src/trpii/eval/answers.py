@@ -111,7 +111,7 @@ def kept(item: Item, answer: str) -> float:
     return sum(_stands_in(value, label, answer) for value, label in values) / len(values)
 
 
-def _greeted(item: Item, answer: str) -> str:
+def greeted(item: Item, answer: str) -> str:
     """Whose name comes first in the answer: "yazan", "başkası", or "" if there is none."""
     names = [item["text"][s["start"] : s["end"]] for s in item["spans"] if s["label"] == "KISI"]
     writer = fold(item["writer"]).split()
@@ -124,12 +124,15 @@ def _greeted(item: Item, answer: str) -> str:
     return ""
 
 
-def greets_writer(item: Item, answer: str) -> float:
-    return float(_greeted(item, answer) == "yazan")
+def greets_writer(item: Item, answer: str) -> float | None:
+    """None if the text does not say who wrote it."""
+    if not item["writer"]:
+        return None
+    return float(greeted(item, answer) == "yazan")
 
 
 def greets_other(item: Item, answer: str) -> float:
-    return float(_greeted(item, answer) == "başkası")
+    return float(greeted(item, answer) == "başkası")
 
 
 def invented(item: Item, answer: str) -> float:
