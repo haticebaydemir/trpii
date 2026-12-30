@@ -228,7 +228,7 @@ def run(items: list[Item], detector: Detector, llm: Llm, path: Path, name: str) 
             for way in WAYS:
                 left -= 1
                 hidden = way == WAYS[1]
-                system = session.instructions() if hidden and session.vault else None
+                system = session.instructions(masked) if hidden and session.vault else None
                 asked = messages(task, masked if hidden else item["text"], system)
                 record = done.get((name, item["id"], task, way), {})
                 known = record.get("asked") == asked

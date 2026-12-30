@@ -35,14 +35,19 @@ from trpii.protect.tokens import (
     key_of,
     suffix_of,
 )
+from trpii.protect.writer import writer_of
 from trpii.resolve.merge import resolve
 from trpii.types import Span
 
+# No example such as "[KISI_1]": small LLMs copied it into their answers.
 INSTRUCTIONS = """\
-Metinde kişisel veriler [KISI_1], [TELEFON_1], [KURUM_2] gibi yer tutucularla değiştirildi.
-- Yer tutucuları köşeli parantezleriyle, hiç değiştirmeden kullan; gerçek değeri tahmin etme.
-- Aynı numara aynı kişidir: [KISI_1_AD] kişinin adı, [KISI_1_SOYAD] soyadı, [KISI_1_TAM] tam adıdır.
-- Ekleri kesme işaretiyle ayır: [KISI_1]'e, [KURUM_1]'dan.
+Metindeki kişisel veriler, köşeli parantez içinde türü ve numarası yazan yer tutucularla \
+değiştirildi.
+- Yalnızca metinde gördüğün yer tutucuları kullan ve parantezleriyle, harfi harfine aynen yaz. \
+Metinde olmayan yer tutucu yazma, gerçek değeri tahmin etme.
+- Numarası aynı olan kişi yer tutucuları aynı kişidir: sonu _AD olan kişinin adı, _SOYAD olan \
+soyadı, _TAM olan tam adıdır.
+- Ekleri parantezden sonra kesme işaretiyle ayır.
 - Metinde olmayan yeni bir numara uydurma."""
 
 
@@ -226,9 +231,14 @@ class Session:
         return sorted(found, key=lambda s: s.start)
 
     @staticmethod
-    def instructions() -> str:
-        """Text for the system prompt that tells the LLM how to treat placeholders."""
-        return INSTRUCTIONS
+    def instructions(masked: str = "") -> str:
+        """Text for the system prompt that tells the LLM how to treat placeholders.
+
+        masked: the masked text the LLM will answer. If it says who wrote it ("ben [KISI_2]"), the
+        instructions say so too; otherwise an LLM may greet somebody who is only mentioned.
+        """
+        writer = writer_of(masked)
+        return f"{INSTRUCTIONS}\n- Mesajı yazan kişi {writer}." if writer else INSTRUCTIONS
 
     # ------------------------------------------------------------- restore
 

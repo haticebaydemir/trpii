@@ -8,6 +8,7 @@ from collections.abc import Iterable, Mapping
 from typing import Any
 
 from trpii.protect import Session
+from trpii.protect.writer import writer_of
 
 Message = dict[str, Any]
 # Fields that hold names of things, ids, links or files, never what a person wrote. Every other
@@ -81,8 +82,19 @@ def mask_messages(
     for message in messages:
         out.append({"content": None, **mask_content(session, message)})
     if instructions and session.vault:
-        out.insert(0, {"role": "system", "content": session.instructions()})
+        out.insert(0, {"role": "system", "content": session.instructions(_introduction(out))})
     return out
+
+
+def _introduction(masked: list[Message]) -> str:
+    """The last text of the user that says who wrote it, or ""."""
+    for message in reversed(masked):
+        content = message["content"] if message.get("role") == "user" else None
+        for part in content if isinstance(content, list) else [content]:
+            text = part.get("text") if isinstance(part, Mapping) else part
+            if isinstance(text, str) and writer_of(text):
+                return text
+    return ""
 
 
 def look_ahead(session: Session, messages: Iterable[Any]) -> None:

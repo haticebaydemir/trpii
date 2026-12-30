@@ -2,7 +2,9 @@
 
     python scripts/try_instructions.py --model models/berturk-v5-s42-int8
 
-Only on data/letters.jsonl; data/letters_check.jsonl is for the way that is chosen in the end.
+The outcome is Session.instructions(): "örneksiz + yazanı söyle", without a line about the writer
+where the text does not name one. Only on data/letters.jsonl; data/letters_check.jsonl is for the
+way that is chosen in the end.
 With --llm gemma3:12b --ways "asıl metin" bugünkü it shows whether only a small LLM is misled.
 Answers are kept in data/pred_instructions.jsonl, so a stopped run goes on where it was.
 """
@@ -29,6 +31,13 @@ Kimin yazdığı belli değilse adla hitap etme."""
 
 
 PLAIN = answers.WAYS[0]  # the text is not masked
+
+FIRST = """\
+Metinde kişisel veriler [KISI_1], [TELEFON_1], [KURUM_2] gibi yer tutucularla değiştirildi.
+- Yer tutucuları köşeli parantezleriyle, hiç değiştirmeden kullan; gerçek değeri tahmin etme.
+- Aynı numara aynı kişidir: [KISI_1_AD] kişinin adı, [KISI_1_SOYAD] soyadı, [KISI_1_TAM] tam adıdır.
+- Ekleri kesme işaretiyle ayır: [KISI_1]'e, [KURUM_1]'dan.
+- Metinde olmayan yeni bir numara uydurma."""
 
 # The first answers copied "[KURUM_2]" and "[TELEFON_1]" from the examples in the instructions.
 NO_EXAMPLES = """\
@@ -65,7 +74,7 @@ def other_examples(text: str) -> str:
 
 def ways(name: str, masked: str, number: dict[str, str]) -> tuple[str, dict[str, str]]:
     """(instructions, numbers to change in the masked text)"""
-    base = Session.instructions()
+    base = FIRST
     if name == PLAIN:
         return "", {}
     if name == "bugünkü":

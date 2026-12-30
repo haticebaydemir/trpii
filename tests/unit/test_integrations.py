@@ -34,7 +34,7 @@ def test_messages_are_masked_and_originals_kept() -> None:
     before = json.dumps(messages)
     system, user, assistant, tool = mask_messages(session, messages)
     assert json.dumps(messages) == before
-    assert system == {"role": "system", "content": Session.instructions()}
+    assert system == {"role": "system", "content": Session.instructions("Ben [KISI_1]")}
     assert user["content"] == [{"type": "text", "text": "Ben [KISI_1]"}, image]
     assert json.loads(assistant["tool_calls"][0]["function"]["arguments"]) == {
         "ad": "[KISI_1]",

@@ -51,7 +51,8 @@ answer = session.restore("Merhaba [KISI_1]!")
 - `Session(..., terms=["Proje Atlas"])`: kendi terimlerini `OZEL` olarak maskeler.
 - `Session(..., speech=True)`: metin bir konuşma dökümüyse (ör. Whisper çıktısı). Yazılı metinde
   kullanmayın.
-- `Session.instructions()`: dil modeline yer tutucuları nasıl kullanacağını anlatan sistem metni.
+- `Session.instructions(maskeli_metin)`: dil modeline yer tutucuları nasıl kullanacağını anlatan
+  sistem metni. Metin yazanını söylüyorsa ("ben ...", imza) onu da ekler.
 
 Komut satırı ve yerel demo:
 

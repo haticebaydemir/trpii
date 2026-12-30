@@ -8,6 +8,7 @@ from hypothesis import strategies as st
 
 from trpii import Session, Span
 from trpii.protect.people import relation
+from trpii.protect.tokens import ANY_TOKEN_RE
 
 NAMES = [
     "Ayşe Nur Kaya", "Ahmet Yılmaz", "AHMET YILMAZ", "ahmet yilmaz", "Ahmet Kaya",
@@ -106,5 +107,6 @@ def test_own_terms() -> None:
     assert s.restore(masked) == text
 
 
-def test_instructions_mention_the_real_format() -> None:
-    assert "[KISI_1_SOYAD]" in Session.instructions()
+def test_instructions_have_no_example_to_copy() -> None:
+    assert "_SOYAD" in Session.instructions()
+    assert not ANY_TOKEN_RE.search(Session.instructions())
