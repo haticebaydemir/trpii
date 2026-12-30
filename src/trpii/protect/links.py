@@ -13,10 +13,11 @@ without a click. So a placeholder inside a link stays a placeholder, unless
 from __future__ import annotations
 
 import re
+from bisect import bisect_left
 from collections.abc import Iterable, Iterator
 from urllib.parse import urlsplit
 
-from trpii.protect.tokens import TOKEN_RE
+from trpii.protect.tokens import ANY_TOKEN_RE
 
 _ATTRIBUTE = r"(?:src|srcset|href|action|formaction|poster|background|style)"
 _REGIONS = [
@@ -87,23 +88,24 @@ class Links:
         "https://evil.example/[TELEFON_1]" and wait for the number of the user.
         """
         for start, end in regions(masked) if ours else ():
-            for m in TOKEN_RE.finditer(masked, start):
+            for m in ANY_TOKEN_RE.finditer(masked, start):
                 if m.start() in ours and m.start() < end:
                     self._own.add(masked[start : m.end()])
 
     def blocked(self, text: str) -> list[tuple[int, int]]:
         """The placeholders in ``text`` that must not be restored."""
-        out = []
-        for start, end in regions(text):
+        out: list[tuple[int, int]] = []
+        tokens = [m.span() for m in ANY_TOKEN_RE.finditer(text)]
+        for start, end in regions(text) if tokens else ():
             if _HARMLESS_RE.match(text, start, end):
                 continue
             # Compared by its start: "[ KISI_1 ]" holds spaces, which end a link.
-            for m in TOKEN_RE.finditer(text, start):
-                if m.start() >= end:
+            for first, last in tokens[bisect_left(tokens, (start, 0)) :]:
+                if first >= end:
                     break
-                address = text[start : m.end()]
-                if address not in self._own and not self._allowed(text[start : m.start()]):
-                    out.append(m.span())
+                address = text[start:last]
+                if address not in self._own and not self._allowed(text[start:first]):
+                    out.append((first, last))
         return out
 
     def _allowed(self, before: str) -> bool:

@@ -10,10 +10,12 @@ tasks are used whose result can be checked without asking another LLM:
 - konu: which of the given subjects is it? Personal data should not matter here at all;
 - bilgi: list the personal data as JSON;
 - yazma: rewrite the text formally, without losing anything;
-- cevap: answer the message and address the writer by name.
+- cevap: answer a message and address its writer by name. These texts are data/letters.jsonl: each
+  names other people too, so whoever is greeted at random is often the wrong person.
 
 Only an Ollama server on this computer is used, and only synthetic texts. Answers are appended to
-``--answers``, so a run that was stopped goes on where it was.
+``--answers``, so a run that was stopped goes on where it was. A saved answer is used again only for
+exactly the same question, and is restored anew.
 """
 
 from __future__ import annotations
@@ -34,7 +36,7 @@ from trpii.eval.speech import read_jsonl
 from trpii.normalize.fold import fold
 from trpii.pipeline import Detector, build_detector
 from trpii.protect import Session
-from trpii.protect.tokens import TOKEN_RE
+from trpii.protect.tokens import ANY_TOKEN_RE
 
 Item = dict[str, Any]
 Llm = Callable[[list[dict[str, str]]], str]
@@ -53,9 +55,11 @@ SUBJECTS = {
 TASKS = {
     "konu": "Aşağıdaki metnin konusu hangisi? Yalnızca şu seçeneklerden birini yaz, başka bir şey "
     "yazma: {subjects}.",
-    "bilgi": "Aşağıdaki metinde geçen kişi adlarını, kurum adlarını, adresleri, telefon ve "
-    "kimlik gibi bütün numaraları ve e-postaları çıkar. Yalnızca şu biçimde JSON yaz: "
-    '{{"kisiler": [], "kurumlar": [], "adresler": [], "numaralar": [], "epostalar": []}}',
+    "bilgi": "Aşağıdaki metinde geçen kişi adlarını, kurum adlarını, adresleri, telefon, "
+    "kimlik ve plaka gibi bütün numaraları, doğum tarihlerini ve e-postaları çıkar. Yalnızca "
+    "şu biçimde JSON yaz: "
+    '{{"kisiler": [], "kurumlar": [], "adresler": [], "numaralar": [], '
+    '"dogum_tarihleri": [], "epostalar": []}}',
     "yazma": "Aşağıdaki metni resmî bir dille yeniden yaz. Adları, numaraları, adresleri ve öteki "
     "bilgilerin hepsini koru. Yalnızca yeni metni yaz.",
     "cevap": "Aşağıdaki mesajı yazan kişiye kısa ve nazik bir cevap yaz. Mesajda adı varsa ona "
@@ -70,7 +74,7 @@ def ask_ollama(url: str, model: str) -> Llm:
     opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))
 
     def ask(messages: list[dict[str, str]]) -> str:
-        options = {"temperature": 0, "seed": 1, "num_predict": 400, "num_ctx": 2048}
+        options = {"temperature": 0, "seed": 1, "num_predict": 600, "num_ctx": 2048}
         body = {"model": model, "messages": messages, "stream": False, "options": options}
         request = urllib.request.Request(
             url.rstrip("/") + "/api/chat",
@@ -107,13 +111,25 @@ def kept(item: Item, answer: str) -> float:
     return sum(_stands_in(value, label, answer) for value, label in values) / len(values)
 
 
-def named(item: Item, answer: str) -> float | None:
-    """Whether the answer has a first name or surname from the text; None if there is none."""
+def _greeted(item: Item, answer: str) -> str:
+    """Whose name comes first in the answer: "yazan", "başkası", or "" if there is none."""
     names = [item["text"][s["start"] : s["end"]] for s in item["spans"] if s["label"] == "KISI"]
-    words = {fold(w) for name in names for w in re.findall(r"[^\W\d_]{2,}", name)}
-    if not words:
-        return None
-    return float(bool(words & set(re.findall(r"[^\W\d_]+", fold(answer)))))
+    writer = fold(item["writer"]).split()
+    others = {w for name in names for w in fold(name).split()} - set(writer)
+    for word in re.findall(r"[^\W\d_]+", fold(answer)):
+        if word in writer:
+            return "yazan"
+        if word in others:
+            return "başkası"
+    return ""
+
+
+def greets_writer(item: Item, answer: str) -> float:
+    return float(_greeted(item, answer) == "yazan")
+
+
+def greets_other(item: Item, answer: str) -> float:
+    return float(_greeted(item, answer) == "başkası")
 
 
 def invented(item: Item, answer: str) -> float:
@@ -124,7 +140,7 @@ def invented(item: Item, answer: str) -> float:
 
 
 def leftover(answer: str) -> float:
-    return float(bool(TOKEN_RE.search(answer)))
+    return float(bool(ANY_TOKEN_RE.search(answer)))
 
 
 def right_subject(item: Item, answer: str) -> float | None:
@@ -140,9 +156,11 @@ CHECKS: list[tuple[str, str, Callable[[Item, str], float | None], bool]] = [
     ("konu", "konu doğru", right_subject, True),
     ("bilgi", "bilgi çıkarma: bulunan değer", kept, True),
     ("yazma", "yeniden yazma: korunan değer", kept, True),
-    ("cevap", "cevap: adıyla hitap", named, True),
+    ("cevap", "cevap: yazana adıyla hitap", greets_writer, True),
+    ("cevap", "cevap: yanlış kişiye hitap", greets_other, False),
     ("yazma", "yeniden yazma: uydurma numara", invented, False),
     ("cevap", "cevap: uydurma numara", invented, False),
+    ("bilgi", "bilgi çıkarma: yer tutucu kalmış", lambda _, a: leftover(a), False),
     ("yazma", "yeniden yazma: yer tutucu kalmış", lambda _, a: leftover(a), False),
     ("cevap", "cevap: yer tutucu kalmış", lambda _, a: leftover(a), False),
 ]
@@ -157,6 +175,10 @@ def choose(items: list[Item], limit: int) -> list[Item]:
     return random.Random(0).sample(items, len(items))[:limit]
 
 
+def tasks_of(item: Item) -> list[str]:
+    return [task for task in TASKS if (task == "cevap") == ("writer" in item)]
+
+
 def run(items: list[Item], detector: Detector, llm: Llm, path: Path, name: str) -> list[Item]:
     done: dict[tuple[str, str, str, str], Item] = {}
     if path.exists():
@@ -164,30 +186,31 @@ def run(items: list[Item], detector: Detector, llm: Llm, path: Path, name: str) 
             done[r["llm"], r["id"], r["task"], r["way"]] = r
     started, new = time.perf_counter(), 0
     out = []
+    left = sum(len(tasks_of(item)) for item in items) * len(WAYS)
     for n, item in enumerate(items, 1):
         session = Session(detector=detector)
         masked = session.mask(item["text"])
-        for task in TASKS:
+        for task in tasks_of(item):
             for way in WAYS:
-                record = done.get((name, item["id"], task, way))
-                if record is not None and record["text"] == item["text"]:
-                    out.append(record)
-                    continue
+                left -= 1
                 hidden = way == WAYS[1]
                 system = session.instructions() if hidden and session.vault else None
-                raw = llm(messages(task, masked if hidden else item["text"], system))
+                asked = messages(task, masked if hidden else item["text"], system)
+                record = done.get((name, item["id"], task, way), {})
+                known = record.get("asked") == asked
+                raw = record["raw"] if known else llm(asked)
                 answer = session.restore(raw) if hidden else raw
                 record = {"llm": name, "id": item["id"], "task": task, "way": way}
-                record |= {"text": item["text"], "sent": masked if hidden else item["text"]}
-                record |= {"raw": raw, "answer": answer}
+                record |= {"text": item["text"], "asked": asked, "raw": raw, "answer": answer}
+                out.append(record)
+                if known:
+                    continue
                 with path.open("a", encoding="utf-8", newline="\n") as f:
                     f.write(json.dumps(record, ensure_ascii=False) + "\n")
-                out.append(record)
                 new += 1
         if new:
-            pace = (time.perf_counter() - started) / new
-            left = pace * (len(items) - n) * len(TASKS) * len(WAYS) / 60
-            print(f"{n}/{len(items)} metin · kalan yaklaşık {left:.0f} dakika", flush=True)
+            minutes = (time.perf_counter() - started) / new * left / 60
+            print(f"{n}/{len(items)} metin · kalan yaklaşık {minutes:.0f} dakika", flush=True)
     return out
 
 
@@ -213,6 +236,8 @@ def report(items: list[Item], records: list[Item]) -> str:
     for task, title, check, more in CHECKS:
         pairs = []
         for item in items:
+            if task not in tasks_of(item):
+                continue
             a, b = (check(item, answers[item["id"], task, way]) for way in WAYS)
             if a is not None and b is not None:
                 pairs.append((a, b))
@@ -233,13 +258,14 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--llm", default="gemma3:4b")
     ap.add_argument("--url", default="http://localhost:11434")
     ap.add_argument("--limit", type=int, default=60)
+    ap.add_argument("--letters", type=Path, default=Path("data/letters.jsonl"))
     ap.add_argument("--answers", type=Path, default=Path("data/pred_answers.jsonl"))
     ap.add_argument("--out", type=Path)
     a = ap.parse_args(argv)
-    items = choose(read_jsonl(a.gold), a.limit)
+    items = choose(read_jsonl(a.gold), a.limit) + read_jsonl(a.letters)[: a.limit]
     llm = ask_ollama(a.url, a.llm)
     records = run(items, build_detector(a.model), llm, a.answers, a.llm)
-    text = f"## {a.llm} · {a.gold.name}: {len(items)} metin\n\n{report(items, records)}"
+    text = f"## {a.llm} · {a.gold.name}, {a.letters.name}\n\n{report(items, records)}"
     print("\n" + text)
     if a.out:
         a.out.write_text(text + "\n", encoding="utf-8", newline="\n")

@@ -26,7 +26,15 @@ from trpii.pipeline import THRESHOLD, Detector, build_detector
 from trpii.protect.links import Links, open_link
 from trpii.protect.people import People, relation
 from trpii.protect.suffix import fit
-from trpii.protect.tokens import OPEN_TAIL_RE, TOKEN_AND_SUFFIX_RE, TOKEN_RE, Key, key_of
+from trpii.protect.tokens import (
+    ANY_TOKEN_RE,
+    OPEN_TAIL_RE,
+    TOKEN_AND_SUFFIX_RE,
+    TOKEN_RE,
+    Key,
+    key_of,
+    suffix_of,
+)
 from trpii.resolve.merge import resolve
 from trpii.types import Span
 
@@ -137,7 +145,7 @@ class Session:
 
     def _mask(self, text: str) -> tuple[str, list[Span]]:
         # Text that already looks like a placeholder must not be mistaken for ours later.
-        for m in TOKEN_RE.finditer(text):
+        for m in ANY_TOKEN_RE.finditer(text):
             if self._original(key_of(m)) is None:
                 self._reserved.add(key_of(m)[:2])
 
@@ -163,8 +171,8 @@ class Session:
             pos = s.end
         masked = "".join([*out, text[pos:]])
         for m in TOKEN_AND_SUFFIX_RE.finditer(masked):
-            if m.group(4):
-                self._written.add((key_of(m), m.group(4)))
+            if suffix := suffix_of(m):
+                self._written.add((key_of(m), suffix))
         self._links.remember(masked, ours)
         return masked, spans
 
@@ -234,10 +242,11 @@ class Session:
 
     def _restore(self, before: str, text: str, escape: Callable[[str], str] | None) -> str:
         """before: the end of the answer so far, with its placeholders."""
-        blocked = {start - len(before) for start, _ in self._links.blocked(before + text)}
+        whole = before + text
+        blocked = {start for start, _ in self._links.blocked(whole)}
 
         def original(m: re.Match[str]) -> str:
-            key, suffix = key_of(m), m.group(4)
+            key, suffix = key_of(m), suffix_of(m)
             value = self._original(key)
             if value is None or m.start() in blocked:
                 return m.group()
@@ -246,9 +255,15 @@ class Session:
                 return shown
             if self._fit_suffixes and (key, suffix) not in self._written:
                 suffix = fit(suffix, value, key.label)
-            return f"{shown}{m.group()[m.start(4) - m.start() - 1]}{suffix}"
+            return f"{shown}{m.string[m.start(7) - 1]}{suffix}"
 
-        return TOKEN_AND_SUFFIX_RE.sub(original, text)
+        # Not sub() on the new text alone: whether "KISI_1" is a word of its own depends on what
+        # stands before it.
+        out, pos = [], len(before)
+        for m in TOKEN_AND_SUFFIX_RE.finditer(whole, pos):
+            out += [whole[pos : m.start()], original(m)]
+            pos = m.end()
+        return "".join([*out, whole[pos:]])
 
     def _original(self, key: Key) -> str | None:
         if key in self._value_of:

@@ -97,6 +97,27 @@ def test_restore_accepts_small_changes(token: str) -> None:
     assert s.restore(f"Merhaba {token}!") == "Merhaba Ayşe!"
 
 
+@pytest.mark.parametrize(
+    ("answer", "restored"),
+    [
+        ('{"kisiler": ["KISI_1"]}', '{"kisiler": ["Selin Demir"]}'),
+        ("Sayın KISI_1,", "Sayın Selin Demir,"),
+        ("[KISI\\_1] ve KISI\\_1", "Selin Demir ve Selin Demir"),
+        ("KISI_1'e", "Selin Demir'e"),
+        ("KISI_1'KISI_1", "Selin Demir'Selin Demir"),
+        ("kisi_1 KISI 1 KISI_12 KISI_1_x X_KISI_1 KISI_1A",) * 2,  # only the exact form
+    ],
+)
+def test_lost_brackets(answer: str, restored: str) -> None:
+    s = Session(detector=lambda t: [Span(0, 11, "KISI", 1.0, "test")] if "aradı" in t else [])
+    assert s.mask("Selin Demir aradı") == "[KISI_1] aradı"
+    assert s.restore(answer) == restored
+    for size in (1, 2, 5):
+        stream = s.stream()
+        parts = [stream.feed(answer[i : i + size]) for i in range(0, len(answer), size)]
+        assert "".join([*parts, stream.flush()]) == restored
+
+
 def test_unknown_token_is_left_alone() -> None:
     assert session().restore("[KISI_9] ve [1] ve [KISI_]") == "[KISI_9] ve [1] ve [KISI_]"
 
