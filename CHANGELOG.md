@@ -1,0 +1,13 @@
+# Changelog
+
+## 0.1.0
+
+First release.
+
+- Finds 14 kinds of personal data in Turkish text with rules, a fine-tuned BERTurk and a small dictionary.
+- `Session` masks and restores a conversation: one number for each person, fitting suffixes, streamed answers.
+- Numbers split over messages, and a mode for speech transcripts.
+- Real values are not written into links to unknown sites.
+- Command line, local demo page, HTTP service and LiteLLM guardrail.
+- Model on Hugging Face, full and INT8: `HaticeB/trpii`.
+- Results and limits: [docs/results.md](docs/results.md), [docs/limits.md](docs/limits.md).

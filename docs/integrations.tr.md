@@ -6,7 +6,7 @@
 
 ```bash
 pip install "trpii[onnx,server]"
-trpii serve --model models/berturk-v5-s42-int8
+trpii serve --model HaticeB/trpii
 ```
 
 | İstek | Gönderilen | Dönen |
@@ -43,7 +43,7 @@ guardrails:
       guardrail: trpii.integrations.litellm.TrpiiGuardrail
       mode: [pre_call, post_call]
       default_on: true
-      model_path: models/berturk-v5-s42-int8
+      model_path: HaticeB/trpii
       terms: ["Proje Atlas"]
       # isteğe bağlı: labels, allow, terms, speech, instructions, links, restore_tools
 ```

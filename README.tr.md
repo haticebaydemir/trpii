@@ -9,7 +9,7 @@
 ```python
 from trpii import Session
 
-session = Session("models/berturk-v5-s42-int8")
+session = Session("HaticeB/trpii")
 
 print(session.mask("Ben Ayşe Kaya. Eşim Ahmet'in randevusu için 0532 123 45 67'yi arayın."))
 # Ben [KISI_1]. Eşim [KISI_2]'in randevusu için [TELEFON_1]'yi arayın.
@@ -22,10 +22,12 @@ print(session.restore("Sayın [KISI_1], [KISI_2]'a randevu verdik, [TELEFON_1]'a
 Eklere dikkat: dil modeli, görmediği bir ada hangi ekin uyduğunu bilemez ve `[KISI_2]'a` yazar. trpii
 bunu `Ahmet'e` diye düzeltir.
 
-Her şey kendi bilgisayarınızda çalışır, ekran kartı gerekmez. Gerçek değerler bellekte kalır.
+![Demo sayfası: mesaj maskeleniyor, yer tutuculu cevap geliyor ve geri yükleniyor](docs/demo.gif)
 
-> **Durum:** v0.1 hazırlanıyor. Kod çalışıyor ve test ediliyor; model dosyaları ve PyPI paketi yayınla
-> birlikte gelecek.
+Her şey kendi bilgisayarınızda çalışır, ekran kartı gerekmez. [Model](https://huggingface.co/HaticeB/trpii)
+bir kez indirilir. Gerçek değerler bellekte kalır.
+
+> **Durum:** v0.1, ilk sürüm. Adlar ve varsayılan ayarlar değişebilir.
 
 ## Ne yapıyor?
 
@@ -83,8 +85,8 @@ Kısası burada; trpii'ye güvenmeden önce lütfen [sayfanın tamamını](docs/
 ## Kurulum
 
 ```bash
-pip install "trpii[onnx] @ git+https://github.com/haticebaydemir/trpii"    # küçük, PyTorch gerekmez
-pip install "trpii[model] @ git+https://github.com/haticebaydemir/trpii"   # PyTorch, ekran kartı için
+pip install "trpii[onnx] @ git+https://github.com/haticebaydemir/trpii"    # INT8 model, 112 MB, PyTorch gerekmez
+pip install "trpii[model] @ git+https://github.com/haticebaydemir/trpii"   # tam model, 440 MB, ekran kartı için
 ```
 
 Model verilmezse (`Session()`) yalnızca numaralar, e-postalar ve bilinen kurumlar bulunur; kişi adları ve
@@ -93,9 +95,9 @@ adresler bulunmaz.
 ## Kullanım
 
 ```bash
-trpii mask "Akbank'tan aradılar" --model models/berturk-v5-s42-int8
-trpii demo --model models/berturk-v5-s42-int8      # denemek için yerel web sayfası
-trpii serve --model models/berturk-v5-s42-int8     # HTTP servisi
+trpii mask "Akbank'tan aradılar" --model HaticeB/trpii
+trpii demo --model HaticeB/trpii      # denemek için yerel web sayfası
+trpii serve --model HaticeB/trpii     # HTTP servisi
 ```
 
 LiteLLM guardrail'i olarak sohbet isteklerini maskeler, cevapları geri yükler; uygulamanızda değişiklik

@@ -5,4 +5,4 @@ from trpii.protect import AuditReport, Session, StreamRestorer
 from trpii.types import Span
 
 __all__ = ["AuditReport", "Session", "Span", "StreamRestorer", "is_valid_tckn"]
-__version__ = "0.0.1"
+__version__ = "0.1.0"

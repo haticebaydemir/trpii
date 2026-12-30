@@ -76,7 +76,7 @@ Bunlar span'in **dışında** kalır:
 
 Adres tek bir span'dir ve en küçük birimden (mahalle, sokak ya da cadde) il adına kadar uzanır. Kapı numarası, daire, blok ve posta kodu içine dahildir:
 
-- `[Hüsnü Karakaş Mah. 1234 Sk. No:5 D:3 Kepez/Antalya]`
+- `[Papatya Mah. 1234 Sk. No:5 D:3 Bornova/İzmir]`
 - `[Çiçek Sokak 12 numara, Çankaya]`
 
 Adresin içindeki kişi ya da kurum adı (`Atatürk Cad.`) ayrıca etiketlenmez; o kısım ADRES span'inin içinde kalır.

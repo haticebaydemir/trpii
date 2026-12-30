@@ -1,6 +1,6 @@
-"""Run the first Python example of both READMEs with the real model and compare what it prints.
+"""Check with the real model that the README example and the demo picture are true.
 
-python scripts/check_readme.py --model models/berturk-v5-s42-int8
+python scripts/check_readme.py --model HaticeB/trpii
 """
 
 from __future__ import annotations
@@ -12,7 +12,14 @@ import re
 import sys
 from pathlib import Path
 
+from trpii import Session
+
 ROOT = Path(__file__).parents[1]
+# What docs/demo.gif shows for the text that the demo page starts with.
+PICTURE = (
+    "Merhaba, ben [KISI_1]. [KURUM_1] hesabıma giriş yapamıyorum. Numaram [TELEFON_1], e-postam "
+    "[EPOSTA_1]. Kartı [ADRES_1] adresine gönderir misiniz?"
+)
 
 
 def main() -> int:
@@ -33,6 +40,10 @@ def main() -> int:
         print(f"{name}: {'doğru' if printed == expected else 'FARKLI'}")
         if printed != expected:
             print("  beklenen:", *expected, "  çıkan:", *printed, sep="\n  ")
+    page = (ROOT / "src/trpii/server/demo.html").read_text("utf-8")
+    masked = Session(model).mask(re.search(r'<textarea id="text">(.*?)</textarea>', page, re.S)[1])
+    wrong += masked != PICTURE
+    print("docs/demo.gif:", "doğru" if masked == PICTURE else f"FARKLI\n  {masked}")
     return min(wrong, 1)
 
 

@@ -9,7 +9,7 @@
 ```python
 from trpii import Session
 
-session = Session("models/berturk-v5-s42-int8")
+session = Session("HaticeB/trpii")
 
 print(session.mask("Ben Ayşe Kaya. Eşim Ahmet'in randevusu için 0532 123 45 67'yi arayın."))
 # Ben [KISI_1]. Eşim [KISI_2]'in randevusu için [TELEFON_1]'yi arayın.
@@ -22,10 +22,12 @@ print(session.restore("Sayın [KISI_1], [KISI_2]'a randevu verdik, [TELEFON_1]'a
 Look at the endings. The LLM cannot know which Turkish suffix fits a name it never saw, so it wrote
 `[KISI_2]'a`. trpii writes `Ahmet'e`.
 
-Everything runs on your machine, also without a GPU. The real values stay in memory.
+![The demo page: a message is masked, an answer with placeholders comes back and is restored](docs/demo.gif)
 
-> **Status:** v0.1 is being prepared. The code works and is tested; the model weights and the PyPI
-> package will come with the release.
+Everything runs on your machine, also without a GPU. The [model](https://huggingface.co/HaticeB/trpii) is
+downloaded once. The real values stay in memory.
+
+> **Status:** v0.1, the first release. Names and defaults may still change.
 
 ## What it does
 
@@ -84,8 +86,8 @@ The short version; please read [the full page](docs/limits.md) before you rely o
 ## Install
 
 ```bash
-pip install "trpii[onnx] @ git+https://github.com/haticebaydemir/trpii"    # small, no PyTorch
-pip install "trpii[model] @ git+https://github.com/haticebaydemir/trpii"   # PyTorch, for a GPU
+pip install "trpii[onnx] @ git+https://github.com/haticebaydemir/trpii"    # INT8 model, 112 MB, no PyTorch
+pip install "trpii[model] @ git+https://github.com/haticebaydemir/trpii"   # full model, 440 MB, for a GPU
 ```
 
 Without a model (`Session()`) only numbers, e-mails and well-known organisations are found. Names and
@@ -94,9 +96,9 @@ addresses are not.
 ## Use it
 
 ```bash
-trpii mask "Akbank'tan aradılar" --model models/berturk-v5-s42-int8
-trpii demo --model models/berturk-v5-s42-int8      # a local web page to try it
-trpii serve --model models/berturk-v5-s42-int8     # HTTP service
+trpii mask "Akbank'tan aradılar" --model HaticeB/trpii
+trpii demo --model HaticeB/trpii      # a local web page to try it
+trpii serve --model HaticeB/trpii     # HTTP service
 ```
 
 As a LiteLLM guardrail it masks chat requests and restores the answers, with no change in your
