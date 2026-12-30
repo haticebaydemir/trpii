@@ -32,13 +32,18 @@ class Person:
     full: str  # the longest form seen so far
     forms: set[str] = field(default_factory=set)
 
+    @property
+    def single(self) -> bool:
+        return len(self.full.split()) == 1
+
     def derive(self, form: str) -> str | None:
-        """A form the text never used but the LLM may ask for."""
+        """A form the text never used but the LLM may ask for.
+
+        Of somebody known by one name ("Fikret") every form is that name.
+        """
         parts = self.full.split()
-        if form == "TAM":
+        if form == "TAM" or (self.single and form in ("AD", "SOYAD")):
             return self.full
-        if len(parts) < 2:
-            return None
         return {"AD": " ".join(parts[:-1]), "SOYAD": parts[-1]}.get(form)
 
 

@@ -142,8 +142,32 @@ def kept(item: Item, answer: str) -> float:
     return sum(_stands_in(value, label, answer) for value, label in values) / len(values)
 
 
+_HELLO = fold(
+    "sayın değerli sevgili merhaba merhabalar selam selamlar günaydın iyi günler akşamlar "
+    "elbette tabii tabi teşekkürler ve"
+).split()
+_TITLE = fold("bey hanım beyefendi hanımefendi hocam").split()
+
+
 def greeted(item: Item, answer: str) -> str:
-    """Whose name comes first in the answer: "yazan", "başkası", or "" if there is none."""
+    """Who is spoken to in the first words: "yazan", "başkası", or "" if nobody is by name.
+
+    "Merhaba, Ayşe Hanım," speaks to her; "Ayşe Hanım bugün ofiste." only mentions her. A name that
+    the text does not have ("Merhaba Ali Bey") is somebody else.
+    """
+    names = [item["text"][s["start"] : s["end"]] for s in item["spans"] if s["label"] == "KISI"]
+    known = {w for name in names for w in fold(name).split()}
+    writer = set(fold(item["writer"]).split())
+    for part in re.split(r"[,.!?:;\n]+", answer.strip(" *\n"))[:2]:
+        words = re.findall(r"[^\W\d_]+", fold(part))
+        name = [w for w in words if w not in _HELLO and w not in _TITLE]
+        if name and (set(name) <= known or (len(name) <= 2 and words[-1] in _TITLE)):
+            return "yazan" if name[0] in writer else "başkası"
+    return ""
+
+
+def first_named(item: Item, answer: str) -> str:
+    """Whose name comes first in the answer, spoken to or only mentioned."""
     names = [item["text"][s["start"] : s["end"]] for s in item["spans"] if s["label"] == "KISI"]
     writer = fold(item["writer"]).split()
     others = {w for name in names for w in fold(name).split()} - set(writer)

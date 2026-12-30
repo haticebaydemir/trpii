@@ -110,3 +110,25 @@ def test_own_terms() -> None:
 def test_instructions_have_no_example_to_copy() -> None:
     assert "_SOYAD" in Session.instructions()
     assert not ANY_TOKEN_RE.search(Session.instructions())
+
+
+@pytest.mark.parametrize(
+    ("answer", "restored"),
+    [
+        ("[KISI_1_AD] [KISI_1_SOYAD] Hanım, merhaba", "Nur Hanım, merhaba"),
+        ("Sayın [KISI_1_AD] [KISI_1_SOYAD]'a", "Sayın Nur'a"),
+        ("[KISI_1_AD]'ın, [KISI_1_SOYAD]'ın", "Nur'un, Nur'un"),
+        ("[KISI_1_SOYAD] [KISI_1_AD]", "Nur Nur"),
+        ("[KISI_1_AD], [KISI_2_AD] [KISI_2_SOYAD]", "Nur, Ahmet Yılmaz"),
+        ("[KISI_1_AD] [KISI_2_SOYAD]", "Nur Yılmaz"),
+        ("[KISI_1_AD] [KISI_3_SOYAD]", "Nur [KISI_3_SOYAD]"),
+    ],
+)
+def test_parts_of_a_single_name(answer: str, restored: str) -> None:
+    s = session()
+    assert s.mask("Nur geldi, Ahmet Yılmaz gelmedi") == "[KISI_1] geldi, [KISI_2] gelmedi"
+    assert s.restore(answer) == restored
+    for size in (1, 2, 7, 13):
+        stream = s.stream()
+        parts = [stream.feed(answer[i : i + size]) for i in range(0, len(answer), size)]
+        assert "".join([*parts, stream.flush()]) == restored

@@ -58,6 +58,11 @@ def test_greeting() -> None:
     assert scores("Sayın Pelin Erdinç,") == (0.0, 1.0)
     assert scores("Merhaba,") == (0.0, 0.0)
     assert answers.greets_writer({**x, "writer": ""}, "Merhaba,") is None
+    # spoken to, or only mentioned
+    assert scores("Merhaba, Pelin Hanım, bekliyoruz.") == (0.0, 1.0)
+    assert scores("Merhaba, Pelin Hanım yarın burada.") == (0.0, 0.0)
+    assert scores("Pelin Hanım'a iletirim.") == (0.0, 0.0)
+    assert scores("Merhaba Ali Bey, bekliyoruz.") == (0.0, 1.0)  # an invented name
 
 
 @pytest.mark.parametrize("name", ["letters.jsonl", "letters_check.jsonl"])

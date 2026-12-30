@@ -37,8 +37,11 @@ _BARE = (
 SUFFIX = rf"['’]([{_L}]{{1,10}})(?![{_L}0-9]|\\?_)"
 TOKEN_AND_SUFFIX_RE = re.compile(rf"(?:{TOKEN_RE.pattern}|{_BARE})(?:{SUFFIX})?")
 ANY_TOKEN_RE = re.compile(rf"{TOKEN_RE.pattern}|{_BARE}")
+# "[KISI_1_AD] [KISI_1_SOYAD]" is held as one, see Session._name_in_two.
+_FIRST_NAME = r"\[[^\[\]]{3,34}(?<![Yy])[Aa][Dd]\s{0,2}\]"
 OPEN_TAIL_RE = re.compile(
-    rf"(?:\[(?:[^\[\]]{{0,38}}|[^\[\]]{{3,38}}\](?:['’][{_L}]{{0,10}})?)"
+    rf"(?:{_FIRST_NAME}\s{{1,3}}\Z"
+    rf"|(?:{_FIRST_NAME}\s{{1,3}})?\[(?:[^\[\]]{{0,38}}|[^\[\]]{{3,38}}\](?:['’][{_L}]{{0,10}})?)"
     rf"|(?<!\w)[A-Z][A-Z0-9_\\]{{0,34}}(?:['’][{_L}]{{0,10}})?)\Z"
 )
 

@@ -269,11 +269,31 @@ class Session:
 
         # Not sub() on the new text alone: whether "KISI_1" is a word of its own depends on what
         # stands before it.
-        out, pos = [], len(before)
+        out: list[str] = []
+        pos = len(before)
         for m in TOKEN_AND_SUFFIX_RE.finditer(whole, pos):
-            out += [whole[pos : m.start()], original(m)]
+            start = m.start()
+            first = whole.rfind("[", 0, pos)
+            if out and not blocked & {first, start} and self._name_in_two(whole, first, pos, m):
+                out.pop()  # the name is written once, by the second placeholder
+                start = pos
+            out += [whole[pos:start], original(m)]
             pos = m.end()
         return "".join([*out, whole[pos:]])
+
+    def _name_in_two(self, text: str, start: int, end: int, m: re.Match[str]) -> bool:
+        """Whether "[KISI_1_AD] [KISI_1_SOYAD]" ends here, for somebody known by one name only.
+
+        start, end: the placeholder before this one.
+        """
+        key = key_of(m)
+        person = self._people.get(key.number) if self._people and key.label == "KISI" else None
+        if person is None or not person.single or key.form != "SOYAD" or m[0][0] != "[":
+            return False
+        if start < 0 or not re.fullmatch(r"\s{1,3}", text[end : m.start()]):
+            return False
+        first = TOKEN_RE.fullmatch(text, start, end)
+        return first is not None and key_of(first) == Key("KISI", key.number, "AD")
 
     def _original(self, key: Key) -> str | None:
         if key in self._value_of:
