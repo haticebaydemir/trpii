@@ -96,13 +96,44 @@ def messages(task: str, text: str, system: str | None) -> list[dict[str, str]]:
 # ----------------------------------------------------------------------- checks
 
 
+_MONTHS = [
+    "ocak",
+    "şubat",
+    "mart",
+    "nisan",
+    "mayıs",
+    "haziran",
+    "temmuz",
+    "ağustos",
+    "eylül",
+    "ekim",
+    "kasım",
+    "aralık",
+]
+_SHORT = {"blv": "bulvar", "bulv": "bulvar", "cd": "cadde", "sk": "sokak", "hst": "hastane"}
+
+
+def _dates(text: str) -> set[tuple[int, int, int]]:
+    """Every date as (year, month, day): "1980-08-16", "16.8.1980", "16 Ağustos 1980"."""
+    words = "|".join(_MONTHS)
+    found = {(int(y), int(m), int(d)) for y, m, d in re.findall(r"(\d{4})-(\d\d)-(\d\d)", text)}
+    for d, m, y in re.findall(r"(\d{1,2})[./-](\d{1,2})[./-](\d{4})", text):
+        found.add((int(y), int(m), int(d)))
+    for d, name, y in re.findall(rf"(\d{{1,2}}) ({words})\w* (\d{{4}})", text.lower()):
+        found.add((int(y), _MONTHS.index(name) + 1, int(d)))
+    return found
+
+
 def _stands_in(value: str, label: str, answer: str) -> bool:
+    if label == "DOGUM_TARIHI" and (date := _dates(value)):
+        return date <= _dates(answer)
     digits = re.sub(r"\D", "", value)
     if len(digits) >= 7 and label != "ADRES":
         return digits in re.sub(r"\D", "", answer)
     # "Mah." may become "Mahallesi", and "Ayşe Kaya" "Ayşe Kaya'ya"
     words = re.findall(r"[^\W_]+", fold(answer))
-    return all(any(w.startswith(v) for w in words) for v in re.findall(r"[^\W_]+", fold(value)))
+    parts = re.findall(r"[^\W_]+", fold(value))
+    return all(any(w.startswith((v, _SHORT.get(v, v))) for w in words) for v in parts)
 
 
 def kept(item: Item, answer: str) -> float:
@@ -161,8 +192,8 @@ CHECKS: list[tuple[str, str, Callable[[Item, str], float | None], bool]] = [
     ("yazma", "yeniden yazma: korunan değer", kept, True),
     ("cevap", "cevap: yazana adıyla hitap", greets_writer, True),
     ("cevap", "cevap: yanlış kişiye hitap", greets_other, False),
-    ("yazma", "yeniden yazma: uydurma numara", invented, False),
-    ("cevap", "cevap: uydurma numara", invented, False),
+    ("yazma", "yeniden yazma: uydurma numara ya da tarih", invented, False),
+    ("cevap", "cevap: uydurma numara ya da tarih", invented, False),
     ("bilgi", "bilgi çıkarma: yer tutucu kalmış", lambda _, a: leftover(a), False),
     ("yazma", "yeniden yazma: yer tutucu kalmış", lambda _, a: leftover(a), False),
     ("cevap", "cevap: yer tutucu kalmış", lambda _, a: leftover(a), False),

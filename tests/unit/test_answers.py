@@ -36,6 +36,15 @@ def test_checks() -> None:
     assert answers.right_subject(x, "banka, sigorta") == 0.0
 
 
+def test_same_value_written_otherwise() -> None:
+    assert answers._stands_in("1980-08-16", "DOGUM_TARIHI", "16 Ağustos 1980'dir")
+    assert answers._stands_in("4 Şubat 1980", "DOGUM_TARIHI", "04.02.1980")
+    assert not answers._stands_in("1980-08-16", "DOGUM_TARIHI", "16 Temmuz 1980")
+    assert answers._stands_in("Çınar Blv., No: 5", "ADRES", "Çınar Bulvarı No: 5")
+    assert answers._stands_in("Çınar Blv., No: 5", "ADRES", "Çınar Blv. No: 5")
+    assert not answers._stands_in("Çınar Blv., No: 5", "ADRES", "Çınar No: 5")
+
+
 def test_greeting() -> None:
     text = "Eşim Pelin Erdinç gelecek. Tolga Erdinç"
     spans = [{"start": 5, "end": 17, "label": "KISI"}, {"start": 27, "end": 39, "label": "KISI"}]

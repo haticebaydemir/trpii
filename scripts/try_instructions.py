@@ -26,12 +26,40 @@ LINE = """
 Kimin yazdığı belli değilse adla hitap etme."""
 
 
+# The first answers copied "[KURUM_2]" and "[TELEFON_1]" from the examples in the instructions.
+NO_EXAMPLES = """\
+Metindeki kişisel veriler, köşeli parantez içinde türü ve numarası yazan yer tutucularla \
+değiştirildi.
+- Yalnızca metinde gördüğün yer tutucuları kullan ve parantezleriyle, harfi harfine aynen yaz. \
+Metinde olmayan yer tutucu yazma, gerçek değeri tahmin etme.
+- Numarası aynı olan kişi yer tutucuları aynı kişidir: sonu _AD olan kişinin adı, _SOYAD olan \
+soyadı, _TAM olan tam adıdır.
+- Ekleri parantezden sonra kesme işaretiyle ayır.
+- Metinde olmayan yeni bir numara uydurma."""
+
+_TOKEN = r"(\[KISI_\d+(?:_[A-Z]+)?\])"
+_WRITER = [
+    re.compile(rf"\b(?:ben|adım|ismim)[\s:,]+{_TOKEN}", re.IGNORECASE),
+    re.compile(rf"{_TOKEN}\s+ben\b", re.IGNORECASE),
+    # a name after the last sentence
+    re.compile(rf"(?:[.!?]|\b(?:saygılarımla|teşekkürler|sevgiler)\b,?)\s*{_TOKEN}[\s.]*\Z", re.I),
+]
+
+
+def writer(masked: str) -> str | None:
+    """The placeholder of whoever wrote the text, if the text says so."""
+    for pattern in _WRITER:
+        if m := pattern.search(masked):
+            return m[1]
+    return None
+
+
 def other_examples(text: str) -> str:
     """The examples name KISI_1 again and again, which may draw a small model to it."""
     return text.replace("KISI_1", "KISI_7").replace("KURUM_1", "KURUM_4")
 
 
-def ways(name: str, number: dict[str, str]) -> tuple[str, dict[str, str]]:
+def ways(name: str, masked: str, number: dict[str, str]) -> tuple[str, dict[str, str]]:
     """(instructions, numbers to change in the masked text)"""
     base = Session.instructions()
     if name == "bugünkü":
@@ -40,10 +68,23 @@ def ways(name: str, number: dict[str, str]) -> tuple[str, dict[str, str]]:
         return base + LINE, {}
     if name == "kural + örnek":
         return other_examples(base) + LINE, {}
-    return other_examples(base) + LINE, number
+    if name == "kural + karışık numara":
+        return other_examples(base) + LINE, number
+    if name == "örneksiz + kural":
+        return NO_EXAMPLES + LINE, {}
+    who = writer(masked)
+    known = f"Mesajı yazan kişi {who}." if who else "Mesajı kimin yazdığı belli değil."
+    return f"{NO_EXAMPLES}\n- {known}", {}
 
 
-WAYS = ["bugünkü", "kural", "kural + örnek", "kural + karışık numara"]
+WAYS = [
+    "bugünkü",
+    "kural",
+    "kural + örnek",
+    "kural + karışık numara",
+    "örneksiz + kural",
+    "örneksiz + yazanı söyle",
+]
 
 
 def renumber(text: str, number: dict[str, str]) -> str:
@@ -64,15 +105,16 @@ def main() -> int:
     for path in (Path("data/pred_answers.jsonl"), a.answers):  # the first is of eval.answers
         if path.exists():
             done |= {json.dumps(r["asked"]): r["raw"] for r in read_jsonl(path) if "asked" in r}
-    lines = ["| yol | yazana hitap ↑ | yanlış kişiye ↓ | adla hitap yok |", "|---|---|---|---|"]
+    head = "| yol | yazana hitap ↑ | yanlış kişiye ↓ | adla hitap yok | yer tutucu kalmış ↓ |"
+    lines = [head, "|---|---|---|---|---|"]
     for name in WAYS:
-        greeted = []
+        greeted, left = [], 0.0
         for item in items:
             session = Session(detector=detector)
             masked = session.mask(item["text"])
             drawn = random.Random(item["id"]).sample(range(10, 100), 9)
             number = {str(i): str(n) for i, n in enumerate(drawn, 1)}
-            system, number = ways(name, number)
+            system, number = ways(name, masked, number)
             asked = answers.messages("cevap", renumber(masked, number), system)
             raw = done.get(json.dumps(asked))
             if raw is None:
@@ -82,8 +124,9 @@ def main() -> int:
                     f.write(json.dumps(record, ensure_ascii=False) + "\n")
             answer = session.restore(renumber(raw, {n: i for i, n in number.items()}))
             greeted.append(answers.greeted(item, answer))
+            left += answers.leftover(answer) / len(items)
         shares = [greeted.count(who) / len(items) for who in ("yazan", "başkası", "")]
-        lines.append(f"| {name} | " + " | ".join(f"{s:.3f}" for s in shares) + " |")
+        lines.append(f"| {name} | " + " | ".join(f"{s:.3f}" for s in [*shares, left]) + " |")
         print(f"{name}: bitti", flush=True)
     print("\n" + "\n".join(lines))
     return 0
