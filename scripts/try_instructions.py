@@ -79,6 +79,16 @@ def ways(name: str, masked: str, number: dict[str, str]) -> tuple[str, dict[str,
     if name == "örneksiz + kural":
         return NO_EXAMPLES + LINE, {}
     who = writer(masked)
+    if name.startswith("göndereni söyle"):
+        # Told "mesajı yazan kişi [KISI_2]", the LLM often signed its own answer with [KISI_2].
+        known = (
+            f"Metni gönderen: {who}. Cevap yazılacaksa cevap {who} için yazılır ve ona hitap "
+            "edilir. Öteki kişiler yalnızca metinde anılıyor. Cevabı kimsenin adıyla imzalama."
+            if who
+            else "Metni kimin gönderdiği belli değil. Cevap yazılacaksa kimseye adıyla hitap etme."
+        )
+        number = number if "karışık" in name else {}
+        return f"{NO_EXAMPLES}\n- {renumber(known, number)}", number
     known = f"Mesajı yazan kişi {who}." if who else "Mesajı kimin yazdığı belli değil."
     return f"{NO_EXAMPLES}\n- {known}", {}
 
@@ -91,6 +101,8 @@ WAYS = [
     "kural + karışık numara",
     "örneksiz + kural",
     "örneksiz + yazanı söyle",
+    "göndereni söyle",
+    "göndereni söyle + karışık numara",
 ]
 
 
