@@ -100,7 +100,7 @@ trpii serve --model models/berturk-v5-s42-int8     # HTTP servisi
 
 LiteLLM guardrail'i olarak sohbet isteklerini maskeler, cevapları geri yükler; uygulamanızda değişiklik
 gerekmez:
-[docs/integrations.md](docs/integrations.md).
+[docs/integrations.tr.md](docs/integrations.tr.md).
 
 | Python'da | |
 |---|---|
@@ -138,7 +138,8 @@ uv run pytest
 uv run ruff check . && uv run mypy
 ```
 
-Eğitim ve ölçüm: [docs/training.md](docs/training.md) (İngilizce). Tasarım kararları: [docs/adr](docs/adr).
+Eğitim ve ölçüm: [docs/training.md](docs/training.md), [model kartı](docs/model_card.md) ve
+[veri kartı](docs/data_card.md) (İngilizce). Tasarım kararları: [docs/adr](docs/adr).
 Etiketleme kuralları: [data/ANNOTATION_GUIDELINES.md](data/ANNOTATION_GUIDELINES.md).
 
 ## Lisans

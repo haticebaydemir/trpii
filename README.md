@@ -100,7 +100,7 @@ trpii serve --model models/berturk-v5-s42-int8     # HTTP service
 ```
 
 As a LiteLLM guardrail it masks chat requests and restores the answers, with no change in your
-application: [docs/integrations.md](docs/integrations.md) (in Turkish).
+application: [docs/integrations.md](docs/integrations.md).
 
 | in Python | |
 |---|---|
@@ -135,7 +135,8 @@ uv run pytest
 uv run ruff check . && uv run mypy
 ```
 
-Training and measuring: [docs/training.md](docs/training.md). Design decisions: [docs/adr](docs/adr).
+Training and measuring: [docs/training.md](docs/training.md). The
+[model card](docs/model_card.md) and the [data card](docs/data_card.md). Design decisions: [docs/adr](docs/adr).
 Labelling rules: [data/ANNOTATION_GUIDELINES.md](data/ANNOTATION_GUIDELINES.md) (in Turkish).
 
 ## Licence
