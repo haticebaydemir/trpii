@@ -18,6 +18,7 @@ LiteLLM logs an answer after the guardrails changed it, so the guardrail also ru
 from __future__ import annotations
 
 import asyncio
+import logging
 from collections import OrderedDict
 from collections.abc import AsyncGenerator, Callable, Iterable, Iterator
 from copy import deepcopy
@@ -31,8 +32,13 @@ from trpii.pipeline import build_detector
 from trpii.protect import Session, StreamRestorer
 from trpii.protect.links import Links
 from trpii.protect.store import SessionStore
+from trpii.types import check_labels, check_list
 
+_log = logging.getLogger(__name__)
 _ID = "litellm_call_id"
+# LiteLLM takes the call id from the client ("x-litellm-call-id"), so two requests can have the same
+# one. Sessions therefore get an id of their own, in LiteLLM's metadata.
+_SESSION = "trpii_session"
 _MAX_LOGS = 10_000
 
 # Where a text is in an answer: (choice, field, tool call).
@@ -57,9 +63,14 @@ class TrpiiGuardrail(CustomGuardrail):
         restore_tools: the tools that get original values in their arguments: all (True), none
             (False), or a list of names. The others get placeholders.
         """
+        for name, given in (("labels", labels), ("allow", allow), ("terms", terms)):
+            check_list(name, given)
+        if model_path is None:
+            _log.warning("trpii: no model_path, so names and addresses are NOT masked")
         self._tools = restore_tools if isinstance(restore_tools, bool) else frozenset(restore_tools)
         detector = build_detector(model_path, speech=speech)
         labels = None if labels is None else list(labels)
+        check_labels(labels or ())
         allow, terms, links = list(allow), list(terms), list(links)
         Links(links)  # a mistake must show at the start, not at the first request
         self._instructions = instructions
@@ -78,6 +89,13 @@ class TrpiiGuardrail(CustomGuardrail):
             kwargs["event_hook"] = [*mode, "logging_only"]
         super().__init__(**kwargs)
 
+    def _take(self, data: dict[str, Any]) -> Session | None:
+        """The session of this request; it is needed only once."""
+        key = _session_of(data)
+        session = self._store.get(key)
+        self._store.forget(key)
+        return session
+
     def _may_see(self, tool: Any) -> bool:
         return self._tools if isinstance(self._tools, bool) else tool in self._tools
 
@@ -92,7 +110,9 @@ class TrpiiGuardrail(CustomGuardrail):
     async def async_pre_call_hook(
         self, user_api_key_dict: Any, cache: Any, data: dict[str, Any], call_type: str
     ) -> dict[str, Any]:
-        key, session = self._store.create(data.setdefault(_ID, str(uuid4())))
+        data.setdefault(_ID, str(uuid4()))
+        key, session = self._store.create()
+        _remember_session(data, key)
         try:
             # In a thread: the model would block all other requests.
             await asyncio.to_thread(self._mask, session, data)
@@ -116,9 +136,7 @@ class TrpiiGuardrail(CustomGuardrail):
     async def async_post_call_success_hook(
         self, data: dict[str, Any], user_api_key_dict: Any, response: Any
     ) -> Any:
-        key = str(data.get(_ID))
-        session = self._store.get(key)
-        self._store.forget(key)
+        session = self._take(data)
         if session is None:
             return response
         response = deepcopy(response)
@@ -129,15 +147,13 @@ class TrpiiGuardrail(CustomGuardrail):
                 continue
             escape = in_json if place[1] == "arguments" else None
             setattr(owner, name, session.restore(text, escape=escape))
-        self._keep_for_log(key, masked)
+        self._keep_for_log(str(data.get(_ID)), masked)
         return response
 
     async def async_post_call_streaming_iterator_hook(
         self, user_api_key_dict: Any, response: Any, request_data: dict[str, Any]
     ) -> AsyncGenerator[Any, None]:
-        key = str(request_data.get(_ID))
-        session = self._store.get(key)
-        self._store.forget(key)
+        session = self._take(request_data)
         if session is None:
             async for chunk in response:
                 yield chunk
@@ -149,12 +165,12 @@ class TrpiiGuardrail(CustomGuardrail):
             yield last
         if last is not None and (rest := restorer.rest(last)) is not None:
             yield rest
-        self._keep_for_log(key, restorer.masked)
+        self._keep_for_log(str(request_data.get(_ID)), restorer.masked)
 
     async def async_post_call_failure_hook(
         self, request_data: dict[str, Any], *args: Any, **kwargs: Any
     ) -> None:
-        self._store.forget(str(request_data.get(_ID)))
+        self._store.forget(_session_of(request_data))
 
     async def async_logging_hook(
         self, kwargs: dict[str, Any], result: Any, call_type: str
@@ -182,6 +198,20 @@ class TrpiiGuardrail(CustomGuardrail):
         if isinstance(standard, dict) and standard.get("response") is not None:
             kwargs["standard_logging_object"] = {**standard, "response": hide(standard["response"])}
         return kwargs, hide(result)
+
+
+def _metadata(data: dict[str, Any]) -> str:
+    """LiteLLM's own metadata. Where it is "litellm_metadata", "metadata" is sent to the LLM."""
+    return "litellm_metadata" if isinstance(data.get("litellm_metadata"), dict) else "metadata"
+
+
+def _remember_session(data: dict[str, Any], key: str) -> None:
+    name = _metadata(data)
+    data[name] = {**(data.get(name) or {}), _SESSION: key}
+
+
+def _session_of(data: dict[str, Any]) -> str:
+    return str((data.get(_metadata(data)) or {}).get(_SESSION))
 
 
 _LOGGED_ANSWERS = ("complete_streaming_response", "async_complete_streaming_response")

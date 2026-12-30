@@ -14,6 +14,7 @@ addresses and other organisations stay in the text.
 from __future__ import annotations
 
 import re
+from bisect import bisect_right
 from collections import Counter, deque
 from collections.abc import Callable, Iterable, Sequence
 from dataclasses import dataclass
@@ -37,7 +38,7 @@ from trpii.protect.tokens import (
 )
 from trpii.protect.writer import writer_of
 from trpii.resolve.merge import resolve
-from trpii.types import Span
+from trpii.types import Span, check_labels, check_list
 
 # No example such as "[KISI_1]": small LLMs copied it into their answers.
 INSTRUCTIONS = """\
@@ -94,6 +95,12 @@ class Session:
             raise ValueError("give model_path or detector, not both")
         if detector is not None and (speech or threshold != THRESHOLD):
             raise ValueError("speech and threshold have no effect on your own detector")
+        for name, given in (("labels", labels), ("allow", allow), ("terms", terms)):
+            check_list(name, given)
+        if labels is not None:
+            labels = list(labels)
+            if detector is None:  # your own detector may have other types
+                check_labels(labels)
         self._detect = detector or build_detector(model_path, speech=speech, threshold=threshold)
         self._labels = frozenset(labels) if labels is not None else None
         self._allow = frozenset(allow)
@@ -225,8 +232,11 @@ class Session:
         values.sort(key=len, reverse=True)
         pattern = "|".join(map(re.escape, values))
         found = list(spans)
+        starts = [s.start for s in spans]  # in order, without overlaps
         for m in re.finditer(rf"(?<!\w)(?:{pattern})(?!\w)", text):
-            if all(m.end() <= s.start or s.end <= m.start() for s in spans):
+            i = bisect_right(starts, m.start())
+            before_ends = i == 0 or spans[i - 1].end <= m.start()
+            if before_ends and (i == len(spans) or m.end() <= starts[i]):
                 found.append(Span(m.start(), m.end(), self._label_of[m.group()], 1.0, "vault"))
         return sorted(found, key=lambda s: s.start)
 

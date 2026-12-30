@@ -138,6 +138,46 @@ def test_guardrail_answer(guardrail: Any) -> None:
     assert len(guardrail._store) == 0
 
 
+def test_two_requests_with_the_same_call_id(guardrail: Any) -> None:
+    """LiteLLM takes the call id from the client, so it says nothing about whose request it is."""
+    from litellm.types.utils import ModelResponse
+
+    def request(text: str) -> dict[str, Any]:
+        metadata = {"trpii_session": "sent by the client"}
+        return {
+            "litellm_call_id": "same",
+            "metadata": metadata,
+            "messages": [{"role": "user", "content": text}],
+        }
+
+    async def run() -> list[str]:
+        first = await guardrail.async_pre_call_hook(None, None, request("Ben Ayşe Kaya"), "")
+        second = await guardrail.async_pre_call_hook(None, None, request('Koç "A" Ltd'), "")
+        out = []
+        for data in (first, second, request("")):
+            message = {"role": "assistant", "content": "[KISI_1] [KURUM_1]"}
+            response = ModelResponse(choices=[{"index": 0, "message": message}])
+            answer = await guardrail.async_post_call_success_hook(data, None, response)
+            out.append(answer.choices[0].message.content)
+        return out
+
+    assert asyncio.run(run()) == [
+        "Ayşe Kaya [KURUM_1]",
+        '[KISI_1] Koç "A" Ltd',
+        "[KISI_1] [KURUM_1]",
+    ]
+
+
+def test_guardrail_refuses_unknown_labels() -> None:
+    pytest.importorskip("litellm")
+    from trpii.integrations.litellm import TrpiiGuardrail
+
+    with pytest.raises(ValueError, match="PHONE"):
+        TrpiiGuardrail(labels=["PHONE"])
+    with pytest.raises(TypeError):
+        TrpiiGuardrail(terms="Atlas")
+
+
 def test_guardrail_always_watches_the_logs() -> None:
     pytest.importorskip("litellm")
     from trpii.integrations.litellm import TrpiiGuardrail

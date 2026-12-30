@@ -10,10 +10,8 @@ from __future__ import annotations
 from collections.abc import Sequence
 from typing import Any
 
-LABELS = (
-    "KISI", "KURUM", "ADRES", "TCKN", "VKN", "IBAN", "KART", "TELEFON",
-    "EPOSTA", "PLAKA", "IP", "DOGUM_TARIHI", "PASAPORT", "OZEL",
-)  # fmt: skip
+from trpii.types import LABELS
+
 TAGS = ("O", *(f"{p}-{lab}" for lab in LABELS for p in ("B", "I")))
 TAG2ID = {t: i for i, t in enumerate(TAGS)}
 IGNORE = -100

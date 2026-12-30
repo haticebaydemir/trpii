@@ -114,6 +114,8 @@ def _options(tokens: list[_Token], i: int) -> list[tuple[int, str]]:
 def _readings(tokens: list[_Token], length: int) -> Iterator[str]:
     """Every way to read all the tokens as exactly ``length`` digits."""
     n = len(tokens)
+    if n > 2 * length + 2:  # "yedi yüz elli iki": at most four words for three digits
+        return
     options = [_options(tokens, i) for i in range(n)]
     lengths: list[set[int]] = [set() for _ in range(n)] + [{0}]
     for i in reversed(range(n)):

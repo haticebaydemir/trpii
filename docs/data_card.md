@@ -21,8 +21,10 @@ measuring only, never for training. It is not copied here.
    label is exact.
 4. Part of the training copies was written carelessly on purpose: lower case, capitals, no Turkish letters,
    spelling mistakes.
-5. One person checked the labels of the test set by the
-   [labelling rules](../data/ANNOTATION_GUIDELINES.md) (in Turkish).
+5. One person checked all 250 test texts one by one, by the
+   [labelling rules](../data/ANNOTATION_GUIDELINES.md) (in Turkish). The labels were already filled in by the code.
+   This person added a name that the code had missed ("gül de gelir belki"), which also became an example in the
+   rules, and found the other labels right.
 
 The letters and 199 of the training patterns (short lines of dialogue) were written with Claude too and
 checked by code.
@@ -33,7 +35,8 @@ texts mention well-known public people, such as writers and singers, in harmless
 ## What is shared between training and test
 
 No organisation and no address. Of 139 names in the test set 12 occur in training: famous people and common
-first names. No sentence pattern is shared.
+first names. No sentence pattern is shared, but 4 of the 250 test
+sentences are close to one: at least half of their five-letter pieces are the same.
 
 ## Known weaknesses
 

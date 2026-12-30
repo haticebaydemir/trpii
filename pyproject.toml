@@ -1,6 +1,6 @@
 [project]
 name = "trpii"
-version = "0.1.1"
+version = "0.1.2"
 description = "Hide personal data in Turkish text before it reaches an LLM, and put it back in the answer."
 readme = "README.md"
 license = "Apache-2.0"

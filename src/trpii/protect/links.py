@@ -89,7 +89,9 @@ class Links:
         """
         for start, end in regions(masked) if ours else ():
             for m in ANY_TOKEN_RE.finditer(masked, start):
-                if m.start() in ours and m.start() < end:
+                if m.start() >= end:
+                    break
+                if m.start() in ours:
                     self._own.add(masked[start : m.end()])
 
     def blocked(self, text: str) -> list[tuple[int, int]]:
