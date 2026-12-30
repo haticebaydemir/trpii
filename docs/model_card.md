@@ -20,8 +20,9 @@ session = Session("path/to/this/model")
 session.mask("Ben Ayşe Kaya, numaram 0532 123 45 67")
 ```
 
-There are two versions: the full model (442 MB) and INT8 for ONNX Runtime (112 MB). They score almost the
-same. INT8 is smaller, not faster.
+There are two versions: the full model (442 MB) and INT8 for ONNX Runtime (112 MB, in the folder `onnx`). They
+score almost the same. INT8 is smaller, not faster. trpii takes the full model when PyTorch is installed and
+INT8 otherwise.
 
 ## Results
 
