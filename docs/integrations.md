@@ -3,8 +3,8 @@
 ## HTTP servisi
 
 ```bash
-pip install "trpii[model,server]"
-trpii serve --model models/berturk-v4
+pip install "trpii[onnx,server]"
+trpii serve --model models/berturk-v5-s42-int8
 ```
 
 | İstek | Gönderilen | Dönen |
@@ -41,7 +41,7 @@ guardrails:
       guardrail: trpii.integrations.litellm.TrpiiGuardrail
       mode: [pre_call, post_call]
       default_on: true
-      model_path: models/berturk-v4
+      model_path: models/berturk-v5-s42-int8
       terms: ["Proje Atlas"]
       # isteğe bağlı: labels, allow, terms, speech, instructions, links, restore_tools
 ```
